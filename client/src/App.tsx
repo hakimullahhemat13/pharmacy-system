@@ -53,6 +53,7 @@ interface StockRow {
   created_at: string;
   total_quantity: number;
   batch_count: number;
+  cost_price: number | string;
   low_stock: boolean;
   nearest_expiry?: string | null;
 }
@@ -1953,6 +1954,9 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
     init_supplier: '',
   };
   const [form, setForm] = useState(blankForm);
+  // Cost of the stock on hand for the medicine being edited (weighted
+  // average from GET /stock) — the sale price may never go below it.
+  const [editingCost, setEditingCost] = useState(0);
 
   // Arriving from the till with an unknown scanned barcode: open the
   // add form with that barcode already filled in, then consume the
@@ -1972,6 +1976,7 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
 
   const startEdit = (r: StockRow) => {
     setEditingId(r.medicine_id);
+    setEditingCost(Number(r.cost_price) || 0);
     setFormOpen(true);
     setError('');
     setMsg('');
@@ -1992,6 +1997,7 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
 
   const cancelEdit = () => {
     setEditingId(null);
+    setEditingCost(0);
     setFormOpen(false);
     setError('');
     setMsg('');
@@ -2137,6 +2143,14 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
     return null;
   };
 
+  // Floor for the sale price box: the cost of the stock on hand when
+  // editing, the initial purchase price when creating with stock.
+  const saleFloor = editingId
+    ? editingCost
+    : (Number(form.init_qty) || 0) > 0
+      ? Number(form.init_price) || 0
+      : 0;
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -2159,6 +2173,13 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
     const initQty = Number(form.init_qty) || 0;
     if (initQty > 0 && !form.init_expiry) {
       setError(t(lang, 'expiryNeeded'));
+      return;
+    }
+    // Never sell below the rate. Editing: the sale price must be at least
+    // the cost of the stock on hand (0 = no stock, no floor). Creating:
+    // at least the initial stock's purchase price, when one is entered.
+    if (saleFloor > 0 && Number(form.sale_price) < saleFloor) {
+      setError(`${t(lang, 'saleBelowCost')} — ${fmt(Number(form.sale_price))} < ${fmt(saleFloor)}`);
       return;
     }
     setBusy(true);
@@ -2199,6 +2220,7 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
         setMsg(t(lang, res.medicine?.approval_status === 'pending' ? 'sentForApproval' : 'added'));
       }
       setForm(blankForm);
+      setEditingCost(0);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error');
@@ -2280,7 +2302,18 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
             </div>
             <div className="field">
               <label>{t(lang, 'salePrice')} *</label>
-              <input type="number" min="0" step="0.01" value={form.sale_price} onChange={set('sale_price')} />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.sale_price}
+                onChange={set('sale_price')}
+                style={
+                  form.sale_price !== '' && saleFloor > 0 && Number(form.sale_price) < saleFloor
+                    ? { borderColor: '#dc2626', backgroundColor: '#fef2f2' }
+                    : undefined
+                }
+              />
             </div>
             <div className="field">
               <label>{t(lang, 'minStockLabel')} *</label>

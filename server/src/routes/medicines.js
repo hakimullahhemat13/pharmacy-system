@@ -83,6 +83,14 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
       if (!Number.isFinite(pp) || pp < 0) {
         return res.status(400).json({ status: 'error', message: 'Initial stock purchase price must be a number, 0 or more' });
       }
+      // Never sell below the rate: the sale price must be at least the
+      // initial stock's purchase price.
+      if (pp > 0 && salePrice < pp) {
+        return res.status(400).json({
+          status: 'error',
+          message: `Sale price (${salePrice}) is less than the purchase price (${pp}) — the sale price must be at least the purchase price`,
+        });
+      }
       const expiry = String(init.expiry_date || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) || Number.isNaN(new Date(`${expiry}T00:00:00Z`).getTime())) {
         return res.status(400).json({ status: 'error', message: 'Initial stock needs an expiry date (YYYY-MM-DD)' });
@@ -283,6 +291,27 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
       return res.status(409).json({
         status: 'error',
         message: `A medicine with this barcode already exists: ${dup[0].name}`,
+      });
+    }
+    // Never sell below the rate: the sale price must be at least the cost
+    // of the stock on hand (weighted average of non-expired batches).
+    // No stock on hand means no floor — the purchase form guards the
+    // next buy instead.
+    const [costRows] = await pool.query(
+      `SELECT COALESCE(
+              SUM(quantity_on_hand * purchase_price) / NULLIF(SUM(quantity_on_hand), 0),
+              0
+            ) AS cost
+       FROM medicine_batches
+       WHERE medicine_id = ? AND branch_id = ? AND is_deleted = 0
+         AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
+      [req.params.id, branchId]
+    );
+    const cost = Number(costRows[0]?.cost) || 0;
+    if (cost > 0 && salePrice < cost) {
+      return res.status(400).json({
+        status: 'error',
+        message: `Sale price (${salePrice}) is less than the cost of the stock on hand (${cost}) — the sale price must be at least the purchase price`,
       });
     }
     // Editing a REJECTED medicine is how the branch corrects it and

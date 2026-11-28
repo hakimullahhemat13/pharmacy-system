@@ -20,6 +20,11 @@ router.get('/', authRequired, async (req, res) => {
               COALESCE(SUM(CASE WHEN b.expiry_date >= CURDATE() THEN b.quantity_on_hand ELSE 0 END), 0) AS total_quantity,
               COALESCE(SUM(CASE WHEN b.expiry_date < CURDATE() THEN b.quantity_on_hand ELSE 0 END), 0) AS expired_quantity,
               COUNT(b.id) AS batch_count,
+              COALESCE(
+                SUM(CASE WHEN b.expiry_date >= CURDATE() THEN b.quantity_on_hand * b.purchase_price ELSE 0 END) /
+                NULLIF(SUM(CASE WHEN b.expiry_date >= CURDATE() THEN b.quantity_on_hand ELSE 0 END), 0),
+                0
+              ) AS cost_price,
               (SELECT MIN(b2.expiry_date) FROM medicine_batches b2
                 WHERE b2.medicine_id = m.id AND b2.branch_id = m.branch_id AND b2.is_deleted = 0 AND b2.quantity_on_hand > 0 AND b2.expiry_date >= CURDATE()) AS nearest_expiry
        FROM medicines m
@@ -34,6 +39,7 @@ router.get('/', authRequired, async (req, res) => {
       ...r,
       total_quantity: Number(r.total_quantity),
       expired_quantity: Number(r.expired_quantity),
+      cost_price: Number(r.cost_price),
       low_stock: Number(r.total_quantity) <= Number(r.min_stock),
     }));
     return res.json({ status: 'ok', stock });
