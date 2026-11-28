@@ -108,6 +108,7 @@ router.post('/', authRequired, async (req, res) => {
     // Allocate every item FEFO before writing anything.
     const allocations = [];
     let totalAmount = 0;
+    let totalCost = 0;
     for (const it of items) {
       const medicineId = String(it.medicine_id);
       const qtyWanted = Number(it.quantity);
@@ -167,6 +168,7 @@ router.post('/', authRequired, async (req, res) => {
           cost_price: Number(b.purchase_price),
         });
         totalAmount += take * unitPrice;
+        totalCost += take * Number(b.purchase_price);
         remaining -= take;
       }
     }
@@ -174,9 +176,25 @@ router.post('/', authRequired, async (req, res) => {
     // Round to cents before the checks and the insert, so the stored
     // total always equals the sum of the stored lines.
     totalAmount = round2(totalAmount);
+    totalCost = round2(totalCost);
     if (discount > totalAmount) {
       await conn.rollback();
       return res.status(400).json({ status: 'error', message: 'Discount cannot be more than the sale total' });
+    }
+    // The discount must never push the bill below the cost of the medicines
+    // (v19). A sale with no discount is always allowed, even if the stored
+    // sale price is already below cost (old data) — the discount is the only
+    // thing this guard blocks.
+    if (discount > 0 && round2(totalAmount - discount) < totalCost) {
+      await conn.rollback();
+      const maxDiscount = round2(totalAmount - totalCost);
+      const message =
+        req.user.role === 'cashier'
+          ? 'Discount is too large — it would sell this bill below cost. Lower the discount.'
+          : maxDiscount >= 0
+            ? `Discount (${discount}) would sell below cost — the most this bill can be discounted is ${maxDiscount}`
+            : 'This bill is already below cost before any discount — fix the sale price first.';
+      return res.status(400).json({ status: 'error', message });
     }
     const netTotal = round2(totalAmount - discount);
 

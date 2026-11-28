@@ -35,13 +35,19 @@ router.get('/', authRequired, async (req, res) => {
        ORDER BY m.created_at DESC, m.name`,
       [req.user.branch_id]
     );
-    const stock = rows.map((r) => ({
-      ...r,
-      total_quantity: Number(r.total_quantity),
-      expired_quantity: Number(r.expired_quantity),
-      cost_price: Number(r.cost_price),
-      low_stock: Number(r.total_quantity) <= Number(r.min_stock),
-    }));
+    const stock = rows.map((r) => {
+      const row = {
+        ...r,
+        total_quantity: Number(r.total_quantity),
+        expired_quantity: Number(r.expired_quantity),
+        cost_price: Number(r.cost_price),
+        low_stock: Number(r.total_quantity) <= Number(r.min_stock),
+      };
+      // Cashiers never see cost prices (v11 rule): the Sales page and the
+      // Dashboard both load this endpoint, so strip it here, not in the UI.
+      if (req.user.role === 'cashier') delete row.cost_price;
+      return row;
+    });
     return res.json({ status: 'ok', stock });
   } catch (err) {
     return res.status(500).json({ status: 'error', message: err.code || err.message });
