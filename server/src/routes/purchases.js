@@ -222,13 +222,28 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
       }
       // Never sell below the rate: the price in effect after this purchase
       // (the one typed here, or the medicine's current sale price when the
-      // box was left as-is) must be at least this batch's purchase price.
+      // box was left as-is) must be at least BOTH this batch's purchase
+      // price AND the cost of the stock already on hand (weighted average)
+      // — otherwise a cheaper new batch would let the old dearer stock
+      // sell at a loss.
+      const [costRows] = await conn.query(
+        `SELECT COALESCE(
+                SUM(quantity_on_hand * purchase_price) / NULLIF(SUM(quantity_on_hand), 0),
+                0
+              ) AS cost
+         FROM medicine_batches
+         WHERE medicine_id = ? AND branch_id = ? AND is_deleted = 0
+           AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
+        [medicineId, branchId]
+      );
+      const onHandCost = Number(costRows[0]?.cost) || 0;
+      const floor = Math.max(price, onHandCost);
       const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
-      if (Number.isFinite(effectiveSale) && effectiveSale < price) {
+      if (Number.isFinite(effectiveSale) && effectiveSale < floor) {
         await conn.rollback();
         return res.status(400).json({
           status: 'error',
-          message: `Sale price (${effectiveSale}) is less than the purchase price (${price}) for ${med[0].name} — the sale price must be at least the purchase price`,
+          message: `Sale price (${effectiveSale}) is less than the cost (${floor}) for ${med[0].name} — the sale price must be at least the cost of the stock on hand`,
         });
       }
 
@@ -733,11 +748,26 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
         if (med.length === 0) {
           throw badRequest(`Medicine not found in this branch: ${medId}`);
         }
-        // Never sell below the rate (same rule as POST).
+        // Never sell below the rate (same rule as POST): at least both
+        // this batch's purchase price and the cost of the stock already
+        // on hand, so a cheaper new batch cannot push the old stock
+        // below its cost.
+        const [costRows] = await conn.query(
+          `SELECT COALESCE(
+                  SUM(quantity_on_hand * purchase_price) / NULLIF(SUM(quantity_on_hand), 0),
+                  0
+                ) AS cost
+           FROM medicine_batches
+           WHERE medicine_id = ? AND branch_id = ? AND is_deleted = 0
+             AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
+          [medId, branchId]
+        );
+        const onHandCost = Number(costRows[0]?.cost) || 0;
+        const floor = Math.max(price, onHandCost);
         const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
-        if (Number.isFinite(effectiveSale) && effectiveSale < price) {
+        if (Number.isFinite(effectiveSale) && effectiveSale < floor) {
           throw badRequest(
-            `Sale price (${effectiveSale}) is less than the purchase price (${price}) for ${med[0].name} — the sale price must be at least the purchase price`
+            `Sale price (${effectiveSale}) is less than the cost (${floor}) for ${med[0].name} — the sale price must be at least the cost of the stock on hand`
           );
         }
         const old = it.id ? oldItems.find((o) => o.id === String(it.id)) : null;
@@ -904,11 +934,26 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
           `${med[0].name} is still waiting for approval — it can only be purchased once the Main Branch accepts it`
         );
       }
-      // Never sell below the rate (same rule as POST).
+      // Never sell below the rate (same rule as POST): at least both
+      // this batch's purchase price and the cost of the stock already
+      // on hand, so a cheaper new batch cannot push the old stock
+      // below its cost.
+      const [costRows] = await conn.query(
+        `SELECT COALESCE(
+                SUM(quantity_on_hand * purchase_price) / NULLIF(SUM(quantity_on_hand), 0),
+                0
+              ) AS cost
+         FROM medicine_batches
+         WHERE medicine_id = ? AND branch_id = ? AND is_deleted = 0
+           AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
+        [medId, branchId]
+      );
+      const onHandCost = Number(costRows[0]?.cost) || 0;
+      const floor = Math.max(price, onHandCost);
       const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
-      if (Number.isFinite(effectiveSale) && effectiveSale < price) {
+      if (Number.isFinite(effectiveSale) && effectiveSale < floor) {
         throw badRequest(
-          `Sale price (${effectiveSale}) is less than the purchase price (${price}) for ${med[0].name} — the sale price must be at least the purchase price`
+          `Sale price (${effectiveSale}) is less than the cost (${floor}) for ${med[0].name} — the sale price must be at least the cost of the stock on hand`
         );
       }
       const old = it.id ? oldItems.find((o) => o.id === String(it.id)) : null;

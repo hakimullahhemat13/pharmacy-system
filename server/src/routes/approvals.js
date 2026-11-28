@@ -478,13 +478,27 @@ router.post('/purchases/:id/accept', authRequired, requireMainAdmin, async (req,
       }
       // Never sell below the rate: the price in effect after approval
       // (the one set with this purchase, or the medicine's current sale
-      // price) must be at least this batch's purchase price.
+      // price) must be at least BOTH this batch's purchase price AND the
+      // cost of the stock already on hand (weighted average) — otherwise
+      // a cheaper new batch would let the old dearer stock sell at a loss.
+      const [costRows] = await conn.query(
+        `SELECT COALESCE(
+                SUM(quantity_on_hand * purchase_price) / NULLIF(SUM(quantity_on_hand), 0),
+                0
+              ) AS cost
+         FROM medicine_batches
+         WHERE medicine_id = ? AND branch_id = ? AND is_deleted = 0
+           AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
+        [it.medicine_id, purchase.branch_id]
+      );
+      const onHandCost = Number(costRows[0]?.cost) || 0;
+      const floor = Math.max(Number(it.purchase_price), onHandCost);
       const effSale = it.sale_price !== null && it.sale_price !== undefined ? Number(it.sale_price) : Number(it.medicine_sale_price);
-      if (Number.isFinite(effSale) && effSale < Number(it.purchase_price)) {
+      if (Number.isFinite(effSale) && effSale < floor) {
         await conn.rollback();
         return res.status(400).json({
           status: 'error',
-          message: `Sale price (${effSale}) is less than the purchase price (${it.purchase_price}) for ${it.medicine_name} — raise the sale price in the purchase before approving`,
+          message: `Sale price (${effSale}) is less than the cost (${floor}) for ${it.medicine_name} — raise the sale price in the purchase before approving`,
         });
       }
     }
