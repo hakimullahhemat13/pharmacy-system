@@ -14,6 +14,7 @@ REM   5. Creates server\.env (only if missing) with a random JWT secret
 REM   6. Runs npm install in server\ and client\
 REM   7. Creates the first admin user (only if no users exist yet)
 REM   8. Optionally adds the Windows Firewall rules for phone access
+REM   9. Creates a "Hasand Pharmacy" desktop shortcut (pharmacy-icon.ico)
 REM
 REM What it does NOT do:
 REM   - It does NOT install Node.js, Git or MySQL themselves.
@@ -322,6 +323,20 @@ if /i "%FIREWALL%"=="Y" (
 echo  [7/7] Firewall step done.
 echo.
 set "FIREWALL="
+
+REM ---------- Desktop shortcut (so the pharmacy system is easy to find) ----------
+REM Creates "Hasand Pharmacy" on the desktop, launching Start-Pharmacy.bat
+REM with the green "h" pharmacy icon (pharmacy-icon.ico, next to Setup.bat).
+REM If the icon file is missing the shortcut is still created, with the
+REM default icon. Re-running Setup re-creates it.
+echo  Creating a desktop shortcut...
+powershell -NoProfile -Command "$ws=New-Object -ComObject WScript.Shell; $sc=$ws.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\Hasand Pharmacy.lnk'); $sc.TargetPath='%~dp0Start-Pharmacy.bat'; $sc.WorkingDirectory='%~dp0'; if (Test-Path '%~dp0pharmacy-icon.ico') { $sc.IconLocation='%~dp0pharmacy-icon.ico' }; $sc.Description='Hasand Pharmacy Management System'; $sc.Save()"
+if errorlevel 1 (
+  echo  WARNING: the desktop shortcut could not be created. Start the system with Start-Pharmacy.bat.
+) else (
+  echo  Desktop shortcut "Hasand Pharmacy" created.
+)
+echo.
 
 echo  ============================================================
 echo  Setup finished.
