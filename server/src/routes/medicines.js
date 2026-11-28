@@ -9,6 +9,7 @@ const { authRequired, requireRole } = require('../middleware/auth');
 const { auditLog } = require('../audit');
 const { isDayClosed, todayStr, dayClosedMessage } = require('../dayClose');
 const { getMainBranchId, resetDayReview } = require('../mainBranch');
+const { round2 } = require('../money');
 
 const router = express.Router();
 
@@ -296,7 +297,8 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
     // Never sell below the rate: the sale price must be at least the cost
     // of the stock on hand (weighted average of non-expired batches).
     // No stock on hand means no floor — the purchase form guards the
-    // next buy instead.
+    // next buy instead. The cost is rounded to cents first, so a sale
+    // price equal to the cost shown on screen is accepted.
     const [costRows] = await pool.query(
       `SELECT COALESCE(
               SUM(quantity_on_hand * purchase_price) / NULLIF(SUM(quantity_on_hand), 0),
@@ -307,7 +309,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
          AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
       [req.params.id, branchId]
     );
-    const cost = Number(costRows[0]?.cost) || 0;
+    const cost = round2(Number(costRows[0]?.cost) || 0);
     if (cost > 0 && salePrice < cost) {
       return res.status(400).json({
         status: 'error',

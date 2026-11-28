@@ -236,7 +236,7 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
            AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
         [medicineId, branchId]
       );
-      const onHandCost = Number(costRows[0]?.cost) || 0;
+      const onHandCost = round2(Number(costRows[0]?.cost) || 0);
       const floor = Math.max(price, onHandCost);
       const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
       if (Number.isFinite(effectiveSale) && effectiveSale < floor) {
@@ -762,7 +762,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
              AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
           [medId, branchId]
         );
-        const onHandCost = Number(costRows[0]?.cost) || 0;
+        const onHandCost = round2(Number(costRows[0]?.cost) || 0);
         const floor = Math.max(price, onHandCost);
         const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
         if (Number.isFinite(effectiveSale) && effectiveSale < floor) {
@@ -948,7 +948,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
            AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
         [medId, branchId]
       );
-      const onHandCost = Number(costRows[0]?.cost) || 0;
+      const onHandCost = round2(Number(costRows[0]?.cost) || 0);
       const floor = Math.max(price, onHandCost);
       const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
       if (Number.isFinite(effectiveSale) && effectiveSale < floor) {

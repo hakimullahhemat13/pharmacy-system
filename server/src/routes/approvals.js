@@ -491,7 +491,7 @@ router.post('/purchases/:id/accept', authRequired, requireMainAdmin, async (req,
            AND quantity_on_hand > 0 AND expiry_date >= CURDATE()`,
         [it.medicine_id, purchase.branch_id]
       );
-      const onHandCost = Number(costRows[0]?.cost) || 0;
+      const onHandCost = round2(Number(costRows[0]?.cost) || 0);
       const floor = Math.max(Number(it.purchase_price), onHandCost);
       const effSale = it.sale_price !== null && it.sale_price !== undefined ? Number(it.sale_price) : Number(it.medicine_sale_price);
       if (Number.isFinite(effSale) && effSale < floor) {

@@ -522,12 +522,19 @@ router.post('/:id/return', authRequired, requireRole('admin', 'pharmacist'), asy
     await conn.beginTransaction();
 
     const [sale] = await conn.query(
-      'SELECT id, invoice_no, sale_date, total_amount, net_total FROM sales WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1 FOR UPDATE',
+      'SELECT id, invoice_no, sale_date, total_amount, net_total, voided_at FROM sales WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1 FOR UPDATE',
       [saleId, branchId]
     );
     if (sale.length === 0) {
       await conn.rollback();
       return res.status(404).json({ status: 'error', message: 'Sale not found' });
+    }
+    // A voided bill cannot be returned: the void already wrote
+    // sale_return rows for every remaining item, so the quantity math
+    // below would block it anyway — but with a confusing message.
+    if (sale[0].voided_at) {
+      await conn.rollback();
+      return res.status(400).json({ status: 'error', message: 'This bill is already voided' });
     }
 
     // A return refunds what the customer actually paid: the bill discount

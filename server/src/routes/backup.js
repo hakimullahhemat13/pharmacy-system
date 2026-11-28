@@ -69,37 +69,41 @@ router.get('/download', (req, res) => {
     env: { ...process.env, MYSQL_PWD: cfg.password },
   });
 
-  let headersSent = false;
+  // Buffer the whole dump first: if mysqldump fails partway, the client
+  // must get a 500 error, never a truncated .sql that looks like a
+  // successful download (a restore from it would fail halfway).
+  const chunks = [];
   let stderr = '';
+  let responded = false;
+  const fail = (message) => {
+    if (responded) return;
+    responded = true;
+    return res.status(500).json({ status: 'error', message });
+  };
   child.stderr.on('data', (d) => {
     stderr += d.toString();
   });
   child.on('error', (err) => {
-    if (!headersSent) {
-      res
-        .status(500)
-        .json({ status: 'error', message: `mysqldump could not start: ${err.code || err.message}` });
-    }
+    fail(`mysqldump could not start: ${err.code || err.message}`);
   });
   child.stdout.on('data', (chunk) => {
-    if (!headersSent) {
-      res.setHeader('Content-Type', 'application/sql; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      headersSent = true;
-    }
-    res.write(chunk);
+    chunks.push(chunk);
   });
   child.on('close', (code) => {
-    if (code !== 0 && !headersSent) {
+    if (responded) return;
+    responded = true;
+    if (code !== 0) {
       return res.status(500).json({
         status: 'error',
         message: `Backup failed: ${stderr.trim() || `mysqldump exited with code ${code}`}`,
       });
     }
-    if (code === 0) {
-      auditLog(req, 'backup.downloaded', 'backups', null, { summary: `Manual backup downloaded: ${filename}` });
-    }
-    return res.end();
+    const body = Buffer.concat(chunks);
+    res.setHeader('Content-Type', 'application/sql; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', body.length);
+    auditLog(req, 'backup.downloaded', 'backups', null, { summary: `Manual backup downloaded: ${filename}` });
+    return res.end(body);
   });
 });
 
