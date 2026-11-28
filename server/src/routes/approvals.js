@@ -454,6 +454,7 @@ router.post('/purchases/:id/accept', authRequired, requireMainAdmin, async (req,
     const [items] = await conn.query(
       `SELECT pi.medicine_id, pi.batch_id, pi.quantity, pi.purchase_price, pi.sale_price,
               m.name AS medicine_name, m.approval_status AS medicine_status,
+              m.sale_price AS medicine_sale_price,
               m.is_deleted AS medicine_deleted
        FROM purchase_items pi
        LEFT JOIN medicines m ON m.id = pi.medicine_id
@@ -473,6 +474,17 @@ router.post('/purchases/:id/accept', authRequired, requireMainAdmin, async (req,
         return res.status(400).json({
           status: 'error',
           message: `Approve the medicine first: ${it.medicine_name} is still waiting for approval`,
+        });
+      }
+      // Never sell below the rate: the price in effect after approval
+      // (the one set with this purchase, or the medicine's current sale
+      // price) must be at least this batch's purchase price.
+      const effSale = it.sale_price !== null && it.sale_price !== undefined ? Number(it.sale_price) : Number(it.medicine_sale_price);
+      if (Number.isFinite(effSale) && effSale < Number(it.purchase_price)) {
+        await conn.rollback();
+        return res.status(400).json({
+          status: 'error',
+          message: `Sale price (${effSale}) is less than the purchase price (${it.purchase_price}) for ${it.medicine_name} — raise the sale price in the purchase before approving`,
         });
       }
     }

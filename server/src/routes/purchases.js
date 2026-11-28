@@ -206,7 +206,7 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
       const salePrice = storeSalePrice(it.sale_price);
 
       const [med] = await conn.query(
-        'SELECT id, name, approval_status FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
+        'SELECT id, name, approval_status, sale_price FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
         [medicineId, branchId]
       );
       if (med.length === 0) {
@@ -218,6 +218,17 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
         return res.status(400).json({
           status: 'error',
           message: `${med[0].name} is still waiting for approval — it can only be purchased once the Main Branch accepts it`,
+        });
+      }
+      // Never sell below the rate: the price in effect after this purchase
+      // (the one typed here, or the medicine's current sale price when the
+      // box was left as-is) must be at least this batch's purchase price.
+      const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
+      if (Number.isFinite(effectiveSale) && effectiveSale < price) {
+        await conn.rollback();
+        return res.status(400).json({
+          status: 'error',
+          message: `Sale price (${effectiveSale}) is less than the purchase price (${price}) for ${med[0].name} — the sale price must be at least the purchase price`,
         });
       }
 
@@ -716,11 +727,18 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
         const medId = String(it.medicine_id);
         const batchNo = String(it.batch_no).trim();
         const [med] = await conn.query(
-          'SELECT id FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
+          'SELECT id, name, sale_price FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
           [medId, branchId]
         );
         if (med.length === 0) {
           throw badRequest(`Medicine not found in this branch: ${medId}`);
+        }
+        // Never sell below the rate (same rule as POST).
+        const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
+        if (Number.isFinite(effectiveSale) && effectiveSale < price) {
+          throw badRequest(
+            `Sale price (${effectiveSale}) is less than the purchase price (${price}) for ${med[0].name} — the sale price must be at least the purchase price`
+          );
         }
         const old = it.id ? oldItems.find((o) => o.id === String(it.id)) : null;
         if (it.id && !old) {
@@ -875,7 +893,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
       const medId = String(it.medicine_id);
       const batchNo = String(it.batch_no).trim();
       const [med] = await conn.query(
-        'SELECT id, name, approval_status FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
+        'SELECT id, name, approval_status, sale_price FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
         [medId, branchId]
       );
       if (med.length === 0) {
@@ -884,6 +902,13 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
       if (med[0].approval_status !== 'approved') {
         throw badRequest(
           `${med[0].name} is still waiting for approval — it can only be purchased once the Main Branch accepts it`
+        );
+      }
+      // Never sell below the rate (same rule as POST).
+      const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
+      if (Number.isFinite(effectiveSale) && effectiveSale < price) {
+        throw badRequest(
+          `Sale price (${effectiveSale}) is less than the purchase price (${price}) for ${med[0].name} — the sale price must be at least the purchase price`
         );
       }
       const old = it.id ? oldItems.find((o) => o.id === String(it.id)) : null;

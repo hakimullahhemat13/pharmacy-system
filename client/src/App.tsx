@@ -4222,6 +4222,23 @@ function PurchasesPage({ lang }: { lang: Lang }) {
     setMsg('');
     setBusy(true);
     try {
+      // Never sell below the rate: the sale price must be at least the
+      // purchase price of the batch being bought. The effective price is
+      // the one typed here, or the medicine's current sale price when the
+      // box is left as-is.
+      for (const r of rows.filter((x) => x.medicine_id)) {
+        const pp = Number(r.purchase_price) || 0;
+        const sp =
+          r.sale_price !== ''
+            ? Number(r.sale_price)
+            : Number(meds.find((m) => m.id === r.medicine_id)?.sale_price) || 0;
+        if (sp < pp) {
+          const name = meds.find((m) => m.id === r.medicine_id)?.name || '';
+          setError(`${t(lang, 'saleBelowCost')}: ${name} — ${fmt(sp)} < ${fmt(pp)}`);
+          setBusy(false);
+          return;
+        }
+      }
       const payload = {
         supplier_id: supplierId || undefined,
         invoice_no: invoiceNo.trim() || undefined,
@@ -4445,6 +4462,12 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                       step="0.01"
                       value={r.sale_price}
                       onChange={(e) => setRow(idx, 'sale_price', e.target.value)}
+                      style={
+                        r.sale_price !== '' &&
+                        Number(r.sale_price) < Number(r.purchase_price || 0)
+                          ? { borderColor: '#dc2626', backgroundColor: '#fef2f2' }
+                          : undefined
+                      }
                     />
                   </td>
                   <td className="line-total-cell">
