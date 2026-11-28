@@ -144,6 +144,8 @@ interface SaleRow {
 interface MedOption {
   id: string;
   name: string;
+  generic_name?: string | null;
+  sale_price?: number | string;
   approval_status?: string;
 }
 
@@ -4346,10 +4348,12 @@ function PurchasesPage({ lang }: { lang: Lang }) {
             <thead>
               <tr>
                 <th>{t(lang, 'name')}</th>
+                <th>{t(lang, 'genericName')}</th>
                 <th>{t(lang, 'batch')}</th>
                 <th>{t(lang, 'expiryDate')}</th>
                 <th>{t(lang, 'qty')}</th>
                 <th>{t(lang, 'purchasePrice')}</th>
+                <th>{t(lang, 'salePrice')}</th>
                 <th>{t(lang, 'lineTotal')}</th>
                 <th></th>
               </tr>
@@ -4377,6 +4381,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                         ))}
                     </select>
                   </td>
+                  <td>{meds.find((m) => m.id === r.medicine_id)?.generic_name || '—'}</td>
                   <td>
                     <input
                       className="cell-input"
@@ -4412,6 +4417,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                       onChange={(e) => setRow(idx, 'purchase_price', e.target.value)}
                     />
                   </td>
+                  <td>{r.medicine_id ? fmt(Number(meds.find((m) => m.id === r.medicine_id)?.sale_price) || 0) : '—'}</td>
                   <td className="line-total-cell">
                     {fmt((Number(r.quantity) || 0) * (Number(r.purchase_price) || 0))}
                   </td>
