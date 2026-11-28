@@ -29,6 +29,30 @@ function todayString() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+// Sale price set at purchase time (v16): the buyer can set a new sale price
+// when a medicine is re-bought at a different rate. storeSalePrice turns the
+// client value into a storable one (a positive number, else NULL = no change).
+// applySalePrice moves it onto the medicine — only when the purchase's stock
+// is actually landing (approved now, or on approval); a pending purchase
+// must never change the price, it might still be rejected.
+function storeSalePrice(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? round2(n) : null;
+}
+
+async function applySalePrice(conn, branchId, medicineId, salePrice) {
+  const stored = storeSalePrice(salePrice);
+  if (stored === null) return;
+  const [med] = await conn.query(
+    'SELECT sale_price FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
+    [medicineId, branchId]
+  );
+  if (med.length === 0) return;
+  if (Number(med[0].sale_price) !== stored) {
+    await conn.query('UPDATE medicines SET sale_price = ? WHERE id = ?', [stored, medicineId]);
+  }
+}
+
 // POST /api/purchases  (admin or pharmacist)
 // Body: {
 //   supplier_id?, invoice_no?, paid_amount?, notes?,
@@ -179,6 +203,7 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
       const batchNo = String(it.batch_no).trim();
       const qty = Number(it.quantity);
       const price = Number(it.purchase_price || 0);
+      const salePrice = storeSalePrice(it.sale_price);
 
       const [med] = await conn.query(
         'SELECT id, name, approval_status FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
@@ -229,11 +254,14 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
       }
 
       await conn.query(
-        'INSERT INTO purchase_items (id, purchase_id, medicine_id, batch_id, quantity, purchase_price) VALUES (?, ?, ?, ?, ?, ?)',
-        [uuidv4(), purchaseId, medicineId, batchId, qty, price]
+        'INSERT INTO purchase_items (id, purchase_id, medicine_id, batch_id, quantity, purchase_price, sale_price) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [uuidv4(), purchaseId, medicineId, batchId, qty, price, salePrice]
       );
 
       if (approvalStatus === 'approved') {
+        // The buyer set a new sale price with this purchase — it takes
+        // effect now that the stock is landing.
+        await applySalePrice(conn, branchId, medicineId, salePrice);
         // Ledger row — the permanent record of this stock movement.
         await conn.query(
           "INSERT INTO stock_transactions (id, branch_id, medicine_id, batch_id, type, quantity_change, reference_id, created_by) VALUES (?, ?, ?, ?, 'purchase', ?, ?, ?)",
@@ -332,7 +360,7 @@ router.get('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
     }
     const [items] = await pool.query(
       `SELECT pi.id, pi.medicine_id, m.name AS medicine_name, pi.batch_id, b.batch_no, b.expiry_date,
-              pi.quantity, pi.purchase_price,
+              pi.quantity, pi.purchase_price, pi.sale_price, m.sale_price AS medicine_sale_price,
               COALESCE(r.returned_quantity, 0) AS returned_quantity
        FROM purchase_items pi
        JOIN medicines m ON m.id = pi.medicine_id
@@ -684,6 +712,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
       for (const it of items) {
         const qty = Number(it.quantity);
         const price = it.purchase_price === undefined || it.purchase_price === null ? 0 : Number(it.purchase_price);
+        const salePrice = storeSalePrice(it.sale_price);
         const medId = String(it.medicine_id);
         const batchNo = String(it.batch_no).trim();
         const [med] = await conn.query(
@@ -700,7 +729,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
         if (old && old.medicine_id === medId && String(old.batch_no) === batchNo && String(old.expiry_date) === String(it.expiry_date)) {
           // Same batch, still pending: the line is corrected but the
           // batch price is left alone — approved stock may share it.
-          await conn.query('UPDATE purchase_items SET quantity = ?, purchase_price = ? WHERE id = ?', [qty, price, old.id]);
+          await conn.query('UPDATE purchase_items SET quantity = ?, purchase_price = ?, sale_price = ? WHERE id = ?', [qty, price, salePrice, old.id]);
         } else {
           if (old && Number(old.returned_qty) > 0) {
             throw badRequest(
@@ -710,13 +739,13 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
           const batchId = await resolveBatch(medId, batchNo, it.expiry_date, price);
           if (old) {
             await conn.query(
-              'UPDATE purchase_items SET medicine_id = ?, batch_id = ?, quantity = ?, purchase_price = ? WHERE id = ?',
-              [medId, batchId, qty, price, old.id]
+              'UPDATE purchase_items SET medicine_id = ?, batch_id = ?, quantity = ?, purchase_price = ?, sale_price = ? WHERE id = ?',
+              [medId, batchId, qty, price, salePrice, old.id]
             );
           } else {
             await conn.query(
-              'INSERT INTO purchase_items (id, purchase_id, medicine_id, batch_id, quantity, purchase_price) VALUES (?, ?, ?, ?, ?, ?)',
-              [uuidv4(), purchase.id, medId, batchId, qty, price]
+              'INSERT INTO purchase_items (id, purchase_id, medicine_id, batch_id, quantity, purchase_price, sale_price) VALUES (?, ?, ?, ?, ?, ?, ?)',
+              [uuidv4(), purchase.id, medId, batchId, qty, price, salePrice]
             );
           }
         }
@@ -842,6 +871,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
     for (const it of items) {
       const qty = Number(it.quantity);
       const price = it.purchase_price === undefined || it.purchase_price === null ? 0 : Number(it.purchase_price);
+      const salePrice = storeSalePrice(it.sale_price);
       const medId = String(it.medicine_id);
       const batchNo = String(it.batch_no).trim();
       const [med] = await conn.query(
@@ -889,7 +919,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
         // No price update when nothing is added: taking units out (or
         // changing only the line price) must not reprice the units
         // still on hand.
-        await conn.query('UPDATE purchase_items SET quantity = ?, purchase_price = ? WHERE id = ?', [qty, price, old.id]);
+        await conn.query('UPDATE purchase_items SET quantity = ?, purchase_price = ?, sale_price = ? WHERE id = ?', [qty, price, salePrice, old.id]);
       } else {
         // New row, or the row moved to another medicine/batch: out of the
         // old batch (if any), into the resolved one. A row with supplier
@@ -905,13 +935,13 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
         const batchId = await putIn(medId, batchNo, it.expiry_date, qty, price);
         if (old) {
           await conn.query(
-            'UPDATE purchase_items SET medicine_id = ?, batch_id = ?, quantity = ?, purchase_price = ? WHERE id = ?',
-            [medId, batchId, qty, price, old.id]
+            'UPDATE purchase_items SET medicine_id = ?, batch_id = ?, quantity = ?, purchase_price = ?, sale_price = ? WHERE id = ?',
+            [medId, batchId, qty, price, salePrice, old.id]
           );
         } else {
           await conn.query(
-            'INSERT INTO purchase_items (id, purchase_id, medicine_id, batch_id, quantity, purchase_price) VALUES (?, ?, ?, ?, ?, ?)',
-            [uuidv4(), purchase.id, medId, batchId, qty, price]
+            'INSERT INTO purchase_items (id, purchase_id, medicine_id, batch_id, quantity, purchase_price, sale_price) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [uuidv4(), purchase.id, medId, batchId, qty, price, salePrice]
           );
         }
       }
@@ -923,6 +953,14 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
     // Main Branch edits stay approved.
     const mainBranchId = await getMainBranchId(conn);
     const repend = branchId !== mainBranchId;
+    // A new sale price set with this edit takes effect only when the
+    // purchase stays approved (Main Branch). A re-pended purchase applies
+    // it when the boss accepts it again.
+    if (!repend) {
+      for (const it of items) {
+        await applySalePrice(conn, branchId, String(it.medicine_id), it.sale_price);
+      }
+    }
     // A re-pended purchase holds no stock: pending purchases never carry
     // units (the accept handler adds the full quantity again on
     // re-approval, and the delete path assumes pending means no stock).

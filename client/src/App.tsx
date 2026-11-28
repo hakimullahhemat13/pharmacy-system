@@ -278,6 +278,7 @@ interface PurchaseItemDraft {
   expiry_date: string;
   quantity: string;
   purchase_price: string;
+  sale_price: string;
 }
 
 interface DayRow {
@@ -3972,7 +3973,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
   const [invoiceNo, setInvoiceNo] = useState('');
   const [paid, setPaid] = useState('');
   const [rows, setRows] = useState<PurchaseItemDraft[]>([
-    { medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '' },
+    { medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '', sale_price: '' },
   ]);
   const [supName, setSupName] = useState('');
   const [supPhone, setSupPhone] = useState('');
@@ -4021,7 +4022,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
   }, []);
 
   const resetForm = () => {
-    setRows([{ medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '' }]);
+    setRows([{ medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '', sale_price: '' }]);
     setInvoiceNo('');
     setPaid('');
     setSupplierId('');
@@ -4047,6 +4048,8 @@ function PurchasesPage({ lang }: { lang: Lang }) {
           expiry_date: string;
           quantity: number;
           purchase_price: number | string;
+          sale_price?: number | string | null;
+          medicine_sale_price?: number | string | null;
         }[];
       };
       setSupplierId(pur.supplier_id || '');
@@ -4060,6 +4063,10 @@ function PurchasesPage({ lang }: { lang: Lang }) {
           expiry_date: String(it.expiry_date).slice(0, 10),
           quantity: String(it.quantity),
           purchase_price: String(it.purchase_price),
+          sale_price:
+            it.sale_price !== null && it.sale_price !== undefined && it.sale_price !== ''
+              ? String(it.sale_price)
+              : String(it.medicine_sale_price ?? ''),
         }))
       );
       setEditingId(p.id);
@@ -4127,12 +4134,24 @@ function PurchasesPage({ lang }: { lang: Lang }) {
   };
 
   const setRow = (idx: number, key: keyof PurchaseItemDraft, value: string) =>
-    setRows((rs) => rs.map((r, i) => (i === idx ? { ...r, [key]: value } : r)));
+    setRows((rs) =>
+      rs.map((r, i) => {
+        if (i !== idx) return r;
+        const next = { ...r, [key]: value };
+        // Picking a medicine fills the sale price with its current one —
+        // the buyer then adjusts it to the new rate (higher or lower).
+        if (key === 'medicine_id') {
+          const m = meds.find((x) => x.id === value);
+          next.sale_price = m ? String(m.sale_price ?? '') : '';
+        }
+        return next;
+      })
+    );
 
   const addRow = () =>
     setRows((rs) => [
       ...rs,
-      { medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '' },
+      { medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '', sale_price: '' },
     ]);
 
   const removeRow = (idx: number) => setRows((rs) => rs.filter((_, i) => i !== idx));
@@ -4216,6 +4235,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
             expiry_date: r.expiry_date,
             quantity: Number(r.quantity),
             purchase_price: r.purchase_price === '' ? 0 : Number(r.purchase_price),
+            sale_price: r.sale_price === '' ? null : Number(r.sale_price),
           })),
       };
       if (editingId) {
@@ -4239,7 +4259,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
             `✅ ${t(lang, 'purchaseDone')}: ${data.purchase.invoice_no || ''} — ${fmt(Number(data.purchase.total_amount))} ${t(lang, 'currency')}`
           );
         }
-        setRows([{ medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '' }]);
+        setRows([{ medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '', sale_price: '' }]);
         setInvoiceNo('');
         setPaid('');
         setSupplierId('');
@@ -4417,7 +4437,16 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                       onChange={(e) => setRow(idx, 'purchase_price', e.target.value)}
                     />
                   </td>
-                  <td>{r.medicine_id ? fmt(Number(meds.find((m) => m.id === r.medicine_id)?.sale_price) || 0) : '—'}</td>
+                  <td style={{ width: 110 }}>
+                    <input
+                      className="cell-input"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={r.sale_price}
+                      onChange={(e) => setRow(idx, 'sale_price', e.target.value)}
+                    />
+                  </td>
                   <td className="line-total-cell">
                     {fmt((Number(r.quantity) || 0) * (Number(r.purchase_price) || 0))}
                   </td>

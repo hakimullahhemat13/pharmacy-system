@@ -174,6 +174,7 @@ CREATE TABLE purchase_items (
   batch_id       CHAR(36)      NOT NULL,
   quantity       INT           NOT NULL,
   purchase_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+  sale_price     DECIMAL(12,2) NULL,
   PRIMARY KEY (id),
   KEY idx_pitems_purchase (purchase_id),
   CONSTRAINT fk_pitems_purchase FOREIGN KEY (purchase_id) REFERENCES purchases (id),

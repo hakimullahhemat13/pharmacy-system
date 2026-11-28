@@ -23,6 +23,7 @@ const { authRequired, requireRole } = require('../middleware/auth');
 const { auditLog } = require('../audit');
 const { getMainBranchId, resetDayReview } = require('../mainBranch');
 const { dayOf, isDayClosed, todayStr, dayClosedMessage } = require('../dayClose');
+const { round2 } = require('../money');
 
 const router = express.Router();
 
@@ -451,7 +452,7 @@ router.post('/purchases/:id/accept', authRequired, requireMainAdmin, async (req,
       return res.status(400).json({ status: 'error', message: dayClosedMessage(acceptClosedDay) });
     }
     const [items] = await conn.query(
-      `SELECT pi.medicine_id, pi.batch_id, pi.quantity, pi.purchase_price,
+      `SELECT pi.medicine_id, pi.batch_id, pi.quantity, pi.purchase_price, pi.sale_price,
               m.name AS medicine_name, m.approval_status AS medicine_status,
               m.is_deleted AS medicine_deleted
        FROM purchase_items pi
@@ -497,6 +498,18 @@ router.post('/purchases/:id/accept', authRequired, requireMainAdmin, async (req,
         "INSERT INTO stock_transactions (id, branch_id, medicine_id, batch_id, type, quantity_change, reference_id, created_by) VALUES (?, ?, ?, ?, 'purchase', ?, ?, ?)",
         [uuidv4(), purchase.branch_id, it.medicine_id, it.batch_id, Number(it.quantity), purchase.id, req.user.sub]
       );
+      // A sale price set with this purchase takes effect now that the
+      // stock is landing (v16). NULL or unchanged means: keep the old price.
+      const sp = Number(it.sale_price);
+      if (Number.isFinite(sp) && sp > 0) {
+        const [med] = await conn.query(
+          'SELECT sale_price FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
+          [it.medicine_id, purchase.branch_id]
+        );
+        if (med.length > 0 && Number(med[0].sale_price) !== round2(sp)) {
+          await conn.query('UPDATE medicines SET sale_price = ? WHERE id = ?', [round2(sp), it.medicine_id]);
+        }
+      }
     }
     await conn.query(
       "UPDATE purchases SET approval_status = 'approved', rejection_note = NULL WHERE id = ?",
