@@ -1,12 +1,18 @@
 @echo off
 REM ============================================================
 REM Hasand Pharmacy - One-click Setup (Setup.bat)
+REM v24: fixed a batch parser error from parentheses in echo text.
+REM v25: fixed APP_PWD expansion so an existing .env is read correctly.
+REM v26: fixed the admin step parser error and prompt defaults.
 REM Run ONCE on a new computer, from the pharmacy-system folder
 REM (double-click this file - it must sit next to
 REM  Start-Pharmacy.bat, server\, client\ and database\).
 REM
 REM What it does, in order:
-REM   1. Checks Node.js, npm and MySQL are installed
+REM   1. Checks Node.js, npm and MySQL are installed, and that
+REM      Node.js is a tested version (v18-v24; v24.22.3 LTS is
+REM      the tested one). A newer version asks before continuing;
+REM      a version older than v18 stops Setup with an error.
 REM   2. Creates the pharmacy_db database (if missing)
 REM   3. Loads database\schema.sql (only if the database is empty)
 REM   4. Creates the pharmacy_app MySQL user (if missing)
@@ -88,7 +94,30 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo  [1/7] Node.js, npm and MySQL found.
+call :checkNodeVer
+if errorlevel 2 goto :nodeUntested
+if errorlevel 1 goto :nodeTooOld
+goto :nodeOk
+:nodeTooOld
+echo  ERROR: Node.js v%NODE_VER% is too old for this system.
+echo  This system was tested with Node.js v24 (v24.22.3 LTS).
+echo  Install Node.js v24.22.3 LTS from https://nodejs.org
+echo  (from the version list - not the default download button),
+echo  then run Setup again.
+pause
+exit /b 1
+:nodeUntested
+echo  WARNING: Node.js v%NODE_VER% is newer than the version this system
+echo  was tested with. The tested version is Node.js v24.22.3 LTS.
+echo  Setup can continue, but the system may not work correctly.
+set /p "NODE_CONTINUE=Continue with Node.js v%NODE_VER% anyway? (Y/N): "
+if /i "%NODE_CONTINUE%"=="Y" goto :nodeOk
+echo  Stopped. Install Node.js v24.22.3 LTS, then run Setup again.
+pause
+exit /b 1
+:nodeOk
+set "NODE_CONTINUE="
+echo  [1/7] Node.js v%NODE_VER%, npm and MySQL found.
 echo.
 
 REM ---------- 2. MySQL root password (typed, hidden) ----------
@@ -135,7 +164,7 @@ if not defined TABLE_COUNT (
   exit /b 1
 )
 if "%TABLE_COUNT%"=="0" (
-  echo  Loading the database schema (18 tables)...
+  echo  Loading the database schema - 18 tables...
   mysql -u root pharmacy_db < "database\schema.sql" >nul 2>&1
   if errorlevel 1 (
     echo  ERROR: schema load failed. Check database\schema.sql and run Setup again.
@@ -151,56 +180,29 @@ if "%TABLE_COUNT%"=="0" (
 echo.
 
 REM ---------- 4. pharmacy_app user + server\.env ----------
-if exist "server\.env" (
-  echo  server\.env already exists - it will not be changed.
-  for /f "tokens=2 delims==" %%A in ('findstr /B "DB_PASSWORD=" "server\.env"') do set "APP_PWD=%%A"
-  if "%APP_PWD%"=="" (
-    echo  ERROR: server\.env has no DB_PASSWORD line. Fix server\.env, then run Setup again.
-    set "MYSQL_PWD="
-    set "ROOT_PWD="
-    pause
-    exit /b 1
-  )
-) else (
-  echo  Choose a password for the pharmacy_app database user.
-  echo  Letters and numbers only, no spaces or symbols, at least 8 characters.
-  for /f "delims=" %%P in ('powershell -NoProfile -Command "$s=Read-Host 'New pharmacy_app password' -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))"') do set "APP_PWD=%%P"
-  for /f "delims=" %%P in ('powershell -NoProfile -Command "$s=Read-Host 'Type it again' -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))"') do set "APP_PWD2=%%P"
-  REM %APP_PWD% cannot be read inside this block (it expands before the
-  REM block runs), so the match + length checks live in :checkAppPwd.
-  call :checkAppPwd
-  if errorlevel 2 (
-    echo  ERROR: the pharmacy_app password must be at least 8 characters. Run Setup again.
-    set "MYSQL_PWD="
-    set "ROOT_PWD="
-    set "APP_PWD="
-    set "APP_PWD2="
-    pause
-    exit /b 1
-  )
-  if errorlevel 1 (
-    echo  ERROR: the two passwords did not match. Run Setup again.
-    set "MYSQL_PWD="
-    set "ROOT_PWD="
-    set "APP_PWD="
-    set "APP_PWD2="
-    pause
-    exit /b 1
-  )
-  set "APP_PWD2="
-  for /f "delims=" %%J in ('powershell -NoProfile -Command "[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')"') do set "JWT_SECRET=%%J"
-  powershell -NoProfile -Command "(Get-Content 'server\.env.example') -replace 'DB_PASSWORD=.*','DB_PASSWORD=%APP_PWD%' -replace 'JWT_SECRET=.*','JWT_SECRET=%JWT_SECRET%' | Set-Content 'server\.env' -Encoding utf8"
-  set "JWT_SECRET="
-  if not exist "server\.env" (
-    echo  ERROR: server\.env could not be created.
-    set "MYSQL_PWD="
-    set "ROOT_PWD="
-    set "APP_PWD="
-    pause
-    exit /b 1
-  )
-  echo  server\.env created. Never send .env to GitHub.
-)
+REM Do not wrap this step in an if/else parenthesized block: APP_PWD
+REM and JWT_SECRET are set and then read here, and inside such a block
+REM %APP_PWD% expands before the block runs, so it reads as empty.
+if exist "server\.env" goto :envExists
+echo  Choose a password for the pharmacy_app database user.
+echo  Letters and numbers only, no spaces or symbols, at least 8 characters.
+for /f "delims=" %%P in ('powershell -NoProfile -Command "$s=Read-Host 'New pharmacy_app password' -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))"') do set "APP_PWD=%%P"
+for /f "delims=" %%P in ('powershell -NoProfile -Command "$s=Read-Host 'Type it again' -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))"') do set "APP_PWD2=%%P"
+call :checkAppPwd
+if errorlevel 2 goto :appPwdTooShort
+if errorlevel 1 goto :appPwdMismatch
+set "APP_PWD2="
+for /f "delims=" %%J in ('powershell -NoProfile -Command "[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')"') do set "JWT_SECRET=%%J"
+powershell -NoProfile -Command "(Get-Content 'server\.env.example') -replace 'DB_PASSWORD=.*','DB_PASSWORD=%APP_PWD%' -replace 'JWT_SECRET=.*','JWT_SECRET=%JWT_SECRET%' | Set-Content 'server\.env' -Encoding utf8"
+set "JWT_SECRET="
+if not exist "server\.env" goto :envCreateFailed
+echo  server\.env created. Never send .env to GitHub.
+goto :envReady
+:envExists
+echo  server\.env already exists - it will not be changed.
+call :readAppPwd
+if errorlevel 1 goto :envNoDbPassword
+:envReady
 > "%TEMP%\pharmacy_setup_user.sql" echo CREATE USER IF NOT EXISTS 'pharmacy_app'@'localhost' IDENTIFIED BY '%APP_PWD%';
 >> "%TEMP%\pharmacy_setup_user.sql" echo GRANT ALL PRIVILEGES ON pharmacy_db.* TO 'pharmacy_app'@'localhost';
 >> "%TEMP%\pharmacy_setup_user.sql" echo FLUSH PRIVILEGES;
@@ -266,44 +268,50 @@ cd ..
 echo  [5/7] Server and client packages installed.
 echo.
 
-REM ---------- 6. First admin user (only if the users table is empty) ----------
+REM ---------- 6. First admin user - only if the users table is empty ----------
+REM Do not wrap this step in an if/else parenthesized block: the prompts
+REM below contain text that breaks the batch parser inside such a block,
+REM and the default-value checks must read variables set by the prompts.
 set "MYSQL_PWD=%APP_PWD%"
 set "USER_COUNT="
 for /f "delims=" %%C in ('mysql -u pharmacy_app -N -s -e "SELECT COUNT(*) FROM pharmacy_db.users;" 2^>nul') do set "USER_COUNT=%%C"
 set "MYSQL_PWD="
 set "APP_PWD="
-if not defined USER_COUNT (
-  echo  WARNING: could not count users - skipping admin creation.
-  echo  Create the admin later with: node scripts/create-admin.js
-) else if "%USER_COUNT%"=="0" (
-  echo  No users yet - create the first admin now.
-  set /p ADMIN_USERNAME=Admin username (default admin):
-  if "%ADMIN_USERNAME%"=="" set "ADMIN_USERNAME=admin"
-  set /p ADMIN_FULL_NAME=Admin full name:
-  if "%ADMIN_FULL_NAME%"=="" set "ADMIN_FULL_NAME=Admin"
-  set /p BRANCH_NAME=Branch name (default Main Branch):
-  if "%BRANCH_NAME%"=="" set "BRANCH_NAME=Main Branch"
-  for /f "delims=" %%P in ('powershell -NoProfile -Command "$s=Read-Host 'Admin password (at least 6 characters, letters and numbers only)' -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))"') do set "ADMIN_PASSWORD=%%P"
-  cd server
-  call node scripts/create-admin.js
-  if errorlevel 1 (
-    echo  ERROR: the first admin could not be created. Check the message above, then run Setup again.
-    cd ..
-    set "ADMIN_PASSWORD="
-    set "ADMIN_USERNAME="
-    set "ADMIN_FULL_NAME="
-    set "BRANCH_NAME="
-    pause
-    exit /b 1
-  )
-  cd ..
-  set "ADMIN_PASSWORD="
-  set "ADMIN_USERNAME="
-  set "ADMIN_FULL_NAME="
-  set "BRANCH_NAME="
-) else (
-  echo  [6/7] %USER_COUNT% user(s) already exist - admin creation skipped.
-)
+if not defined USER_COUNT goto :userCountUnknown
+if "%USER_COUNT%"=="0" goto :createFirstAdmin
+echo  [6/7] %USER_COUNT% users already exist - admin creation skipped.
+goto :adminStepDone
+:userCountUnknown
+echo  WARNING: could not count users - skipping admin creation.
+echo  Create the admin later with: node scripts/create-admin.js
+goto :adminStepDone
+:createFirstAdmin
+echo  No users yet - create the first admin now.
+set /p ADMIN_USERNAME=Admin username - default admin:
+if "%ADMIN_USERNAME%"=="" set "ADMIN_USERNAME=admin"
+set /p ADMIN_FULL_NAME=Admin full name:
+if "%ADMIN_FULL_NAME%"=="" set "ADMIN_FULL_NAME=Admin"
+set /p BRANCH_NAME=Branch name - default Main Branch:
+if "%BRANCH_NAME%"=="" set "BRANCH_NAME=Main Branch"
+for /f "delims=" %%P in ('powershell -NoProfile -Command "$s=Read-Host 'Admin password - at least 6 characters, letters and numbers only' -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))"') do set "ADMIN_PASSWORD=%%P"
+cd server
+call node scripts/create-admin.js
+if not errorlevel 1 goto :adminCreated
+echo  ERROR: the first admin could not be created. Check the message above, then run Setup again.
+cd ..
+set "ADMIN_PASSWORD="
+set "ADMIN_USERNAME="
+set "ADMIN_FULL_NAME="
+set "BRANCH_NAME="
+pause
+exit /b 1
+:adminCreated
+cd ..
+set "ADMIN_PASSWORD="
+set "ADMIN_USERNAME="
+set "ADMIN_FULL_NAME="
+set "BRANCH_NAME="
+:adminStepDone
 echo  [6/7] Admin step done.
 echo.
 
@@ -312,7 +320,7 @@ set /p FIREWALL=Add firewall rules so the phone can reach ports 5000 and 5173? (
 if /i "%FIREWALL%"=="Y" (
   powershell -NoProfile -Command "try { New-NetFirewallRule -DisplayName 'Pharmacy backend' -Direction Inbound -LocalPort 5000 -Protocol TCP -Action Allow | Out-Null; New-NetFirewallRule -DisplayName 'Pharmacy frontend' -Direction Inbound -LocalPort 5173 -Protocol TCP -Action Allow | Out-Null } catch { exit 1 }"
   if errorlevel 1 (
-    echo  WARNING: firewall rules were not added (run Setup as Administrator to add them).
+    echo  WARNING: firewall rules were not added - run Setup as Administrator to add them.
     echo  The system still works on this computer; only phone access needs them.
   ) else (
     echo  Firewall rules added.
@@ -348,6 +356,49 @@ echo  ============================================================
 pause
 exit /b 0
 
+:appPwdTooShort
+echo  ERROR: the pharmacy_app password must be at least 8 characters. Run Setup again.
+set "MYSQL_PWD="
+set "ROOT_PWD="
+set "APP_PWD="
+set "APP_PWD2="
+pause
+exit /b 1
+
+:appPwdMismatch
+echo  ERROR: the two passwords did not match. Run Setup again.
+set "MYSQL_PWD="
+set "ROOT_PWD="
+set "APP_PWD="
+set "APP_PWD2="
+pause
+exit /b 1
+
+:envCreateFailed
+echo  ERROR: server\.env could not be created.
+set "MYSQL_PWD="
+set "ROOT_PWD="
+set "APP_PWD="
+pause
+exit /b 1
+
+:envNoDbPassword
+echo  ERROR: server\.env has no DB_PASSWORD line. Fix server\.env, then run Setup again.
+set "MYSQL_PWD="
+set "ROOT_PWD="
+set "APP_PWD="
+pause
+exit /b 1
+
+:readAppPwd
+REM Reads DB_PASSWORD from the existing server\.env into APP_PWD.
+REM Returns errorlevel 1 when the line is missing or empty. This is a
+REM subroutine so %APP_PWD% is read after the for loop has set it.
+set "APP_PWD="
+for /f "tokens=2 delims==" %%A in ('findstr /B "DB_PASSWORD=" "server\.env"') do set "APP_PWD=%%A"
+if "%APP_PWD%"=="" exit /b 1
+exit /b 0
+
 :checkAppPwd
 REM Checks the freshly typed pharmacy_app password. Returns errorlevel
 REM 1 when the two typed passwords differ, 2 when shorter than 8 chars.
@@ -355,4 +406,24 @@ REM (A subroutine is used because %APP_PWD% cannot be read inside the
 REM block that sets it — it expands before the block runs.)
 if not "%APP_PWD%"=="%APP_PWD2%" exit /b 1
 if "%APP_PWD:~7,1%"=="" exit /b 2
+exit /b 0
+
+:checkNodeVer
+REM Checks the installed Node.js major version. Returns errorlevel
+REM 0 when it is a tested version (v18-v24), 1 when it is too old
+REM (older than v18 - Vite 5 needs v18+), 2 when it is newer than
+REM the tested line (v25+) so the caller can ask first.
+REM Sets NODE_VER (e.g. 24.22.1, without the leading v) on success.
+set "NODE_VER="
+set "NODE_MAJOR="
+for /f "tokens=*" %%V in ('node -v') do set "NODE_VER=%%V"
+if not defined NODE_VER exit /b 1
+if not "%NODE_VER:~0,1%"=="v" exit /b 1
+set "NODE_VER=%NODE_VER:~1%"
+for /f "tokens=1 delims=." %%M in ("%NODE_VER%") do set "NODE_MAJOR=%%M"
+if not defined NODE_MAJOR exit /b 1
+echo %NODE_MAJOR%| findstr /R "^[0-9][0-9]*$" >nul 2>&1
+if errorlevel 1 exit /b 1
+if %NODE_MAJOR% LSS 18 exit /b 1
+if %NODE_MAJOR% GEQ 25 exit /b 2
 exit /b 0

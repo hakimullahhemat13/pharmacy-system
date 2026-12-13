@@ -1098,7 +1098,7 @@ function Dashboard({
                     {!isCashier && (
                       <>
                         {' '}
-                        <button className="link-btn" onClick={() => onNavigate('medicines')}>
+                        <button className="btn small action-edit-btn" onClick={() => onNavigate('medicines')}>
                           {t(lang, 'edit')}
                         </button>
                       </>
@@ -1114,7 +1114,7 @@ function Dashboard({
                     {!isCashier && (
                       <>
                         {' '}
-                        <button className="link-btn" onClick={() => onNavigate('purchases')}>
+                        <button className="btn small action-edit-btn" onClick={() => onNavigate('purchases')}>
                           {t(lang, 'edit')}
                         </button>
                       </>
@@ -2471,14 +2471,13 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
                   <td>{expiryCell(r)}</td>
                   <td>{String(r.created_at).slice(0, 10)}</td>
                   <td>
-                    <button type="button" className="btn-secondary" onClick={() => startEdit(r)}>
+                    <button type="button" className="btn-secondary action-edit-btn" onClick={() => startEdit(r)}>
                       ✏️ {t(lang, 'edit')}
                     </button>{' '}
                     {confirmDeleteId === r.medicine_id ? (
                       <button
                         type="button"
-                        className="btn-secondary"
-                        style={{ color: '#b91c1c', borderColor: '#b91c1c' }}
+                        className="btn-secondary action-delete-btn armed"
                         onClick={() => doDelete(r.medicine_id)}
                       >
                         {t(lang, 'sureDelete')}
@@ -2487,7 +2486,7 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
                     ) : (
                       <button
                         type="button"
-                        className="btn-secondary"
+                        className="btn-secondary action-delete-btn"
                         onClick={() => setConfirmDeleteId(r.medicine_id)}
                       >
                         🗑️ {t(lang, 'delete')}
@@ -3801,19 +3800,19 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                   </td>
                   <td>{String(s.created_at).slice(0, 10)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    <button className="btn small" onClick={() => editFromList(s.id)}>
+                    <button className="btn small supplier-edit-btn" onClick={() => editFromList(s.id)}>
                       {t(lang, 'edit')}
                     </button>{' '}
-                    <button className="btn small" onClick={() => openDetail(s.id)}>
+                    <button className="btn small supplier-account-btn" onClick={() => openDetail(s.id)}>
                       {t(lang, 'supplierAccount')}
                     </button>{' '}
                     {delArm === s.id ? (
-                      <button className="btn small btn-danger armed" onClick={() => doDelete(s.id)}>
+                      <button className="btn small btn-danger supplier-delete-btn armed" onClick={() => doDelete(s.id)}>
                         {t(lang, 'confirmDeleteIt')}
                       </button>
                     ) : (
                       <button
-                        className="btn small btn-danger"
+                        className="btn small btn-danger supplier-delete-btn"
                         onClick={() => {
                           setError('');
                           setMsg('');
@@ -4652,19 +4651,19 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                       <td>{fmt(Number(p.paid_amount))}</td>
                       <td className={due > 0 ? 'qty-low' : 'muted'}>{due > 0 ? fmt(due) : '—'}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        <button className="btn small" onClick={() => openDetail(p.id)}>
+                        <button className="btn small action-account-btn" onClick={() => openDetail(p.id)}>
                           {t(lang, 'purchaseDetails')}
                         </button>{' '}
-                        <button className="btn small" onClick={() => startEdit(p)}>
+                        <button className="btn small action-edit-btn" onClick={() => startEdit(p)}>
                           {t(lang, 'edit')}
                         </button>{' '}
                         {delArm === p.id ? (
-                          <button className="btn small btn-danger armed" onClick={() => doDelete(p.id)}>
+                          <button className="btn small btn-danger action-delete-btn armed" onClick={() => doDelete(p.id)}>
                             {t(lang, 'confirmDelete')}
                           </button>
                         ) : (
                           <button
-                            className="btn small btn-danger"
+                            className="btn small btn-danger action-delete-btn"
                             onClick={() => {
                               setListError('');
                               setListMsg('');
@@ -7053,8 +7052,7 @@ function CustomersPage({ lang, role }: { lang: Lang; role: string }) {
                       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                         <span style={{ fontSize: 13 }}>{t(lang, 'confirmDelete')}</span>
                         <button
-                          className="btn-remove"
-                          style={{ padding: '6px 12px' }}
+                          className="btn-remove action-delete-btn armed"
                           onClick={() => removeCustomer(r.id)}
                           disabled={busy}
                         >
@@ -7066,10 +7064,10 @@ function CustomersPage({ lang, role }: { lang: Lang; role: string }) {
                       </span>
                     ) : canManage ? (
                       <span style={{ display: 'flex', gap: 6 }}>
-                        <button className="btn-secondary" onClick={() => startEdit(r)}>
+                        <button className="btn-secondary action-edit-btn" onClick={() => startEdit(r)}>
                           {t(lang, 'edit')}
                         </button>
-                        <button className="btn-remove" onClick={() => setDeletingId(r.id)}>
+                        <button className="btn-remove action-delete-btn" onClick={() => setDeletingId(r.id)}>
                           {t(lang, 'delete')}
                         </button>
                       </span>
@@ -7745,7 +7743,7 @@ function ApprovalsPage({ lang, onChanged }: { lang: Lang; onChanged: () => void 
   const actionButtons = (kind: 'medicines' | 'purchases' | 'days', key: string, body: unknown) => (
     <>
       {confirmKey === key ? (
-        <button className="btn small btn-danger armed" disabled={busy} onClick={() => act(kind, 'accept', key, body)}>
+        <button className="btn small action-approve-btn" disabled={busy} onClick={() => act(kind, 'accept', key, body)}>
           {t(lang, 'approveConfirm')}
         </button>
       ) : (
@@ -8377,7 +8375,7 @@ function SettingsPage({
                   <td>{b.user_count}</td>
                   <td>
                     <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <button className="btn-secondary" onClick={() => openBranchForm(b)}>
+                      <button className="btn-secondary action-edit-btn" onClick={() => openBranchForm(b)}>
                         {t(lang, 'edit')}
                       </button>
                       {delBranchId === b.id ? (
@@ -8385,7 +8383,7 @@ function SettingsPage({
                           <span style={{ fontSize: 13, alignSelf: 'center' }}>
                             {t(lang, 'confirmDeleteIt')}
                           </span>
-                          <button className="btn-remove" onClick={() => deleteBranch(b)}>
+                          <button className="btn-remove action-delete-btn armed" onClick={() => deleteBranch(b)}>
                             {t(lang, 'delete')}
                           </button>
                           <button className="btn-secondary" onClick={() => setDelBranchId('')}>
@@ -8393,7 +8391,7 @@ function SettingsPage({
                           </button>
                         </>
                       ) : (
-                        <button className="btn-remove" onClick={() => setDelBranchId(b.id)}>
+                        <button className="btn-remove action-delete-btn" onClick={() => setDelBranchId(b.id)}>
                           {t(lang, 'delete')}
                         </button>
                       )}
@@ -8508,7 +8506,7 @@ function SettingsPage({
                             <span style={{ fontSize: 13, alignSelf: 'center' }}>
                               {t(lang, 'confirmDeleteIt')}
                             </span>
-                            <button className="btn-remove" onClick={() => deleteUser(u)}>
+                            <button className="btn-remove action-delete-btn armed" onClick={() => deleteUser(u)}>
                               {t(lang, 'delete')}
                             </button>
                             <button className="btn-secondary" onClick={() => setDelUserId('')}>
@@ -8516,7 +8514,7 @@ function SettingsPage({
                             </button>
                           </>
                         ) : (
-                          <button className="btn-remove" onClick={() => setDelUserId(u.id)}>
+                          <button className="btn-remove action-delete-btn" onClick={() => setDelUserId(u.id)}>
                             {t(lang, 'delete')}
                           </button>
                         )}

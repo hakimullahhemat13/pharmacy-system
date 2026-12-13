@@ -1300,3 +1300,54 @@ input, select, textarea, .search-input { min-height: 36px; border-radius: 9px; }
   .app { height: 100vh; }
   .main { height: 100vh; overflow-y: auto; }
 }
+
+/* Row action buttons everywhere (2026-12-13, his choice): each kind
+   has its own background colour on every page — Edit blue,
+   Account/Details purple, Delete red, Approve green. Solid colours
+   read the same in light and dark mode. */
+.action-edit-btn, .supplier-edit-btn {
+  background: #2563eb;
+  border: 1px solid #2563eb;
+  border-radius: 10px;
+  color: #fff;
+  padding: 7px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.action-edit-btn:hover, .supplier-edit-btn:hover { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.action-account-btn, .supplier-account-btn {
+  background: #7c3aed;
+  border: 1px solid #7c3aed;
+  border-radius: 10px;
+  color: #fff;
+  padding: 7px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.action-account-btn:hover, .supplier-account-btn:hover { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+.action-delete-btn, .supplier-delete-btn {
+  background: #dc2626;
+  border: 1px solid #dc2626;
+  border-radius: 10px;
+  color: #fff;
+  padding: 7px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.action-delete-btn:hover, .supplier-delete-btn:hover { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+.action-delete-btn.armed, .supplier-delete-btn.armed { background: #7f1d1d; border-color: #7f1d1d; }
+.action-approve-btn {
+  background: #16a34a;
+  border: 1px solid #16a34a;
+  border-radius: 10px;
+  color: #fff;
+  padding: 7px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.action-approve-btn:hover { background: #15803d; border-color: #15803d; }
+/* Every other danger button (void, write-off, reject, restore,
+   reopen) is solid red too, darker once armed. */
+.btn-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
+.btn-danger.armed { background: #7f1d1d; border-color: #7f1d1d; }
