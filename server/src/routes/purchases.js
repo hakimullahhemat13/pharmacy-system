@@ -375,7 +375,7 @@ router.get('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
     const [head] = await pool.query(
       `SELECT p.id, p.supplier_id, p.invoice_no, p.purchase_date, p.total_amount, p.paid_amount, p.notes,
               p.approval_status, p.rejection_note,
-              s.name AS supplier_name
+              s.name AS supplier_name, s.phone AS supplier_phone, s.address AS supplier_address
        FROM purchases p
        LEFT JOIN suppliers s ON s.id = p.supplier_id
        WHERE p.id = ? AND p.branch_id = ? AND p.is_deleted = 0 LIMIT 1`,
@@ -385,7 +385,8 @@ router.get('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
       return res.status(404).json({ status: 'error', message: 'Purchase not found' });
     }
     const [items] = await pool.query(
-      `SELECT pi.id, pi.medicine_id, m.name AS medicine_name, pi.batch_id, b.batch_no, b.expiry_date,
+      `SELECT pi.id, pi.medicine_id, m.name AS medicine_name, m.generic_name, m.company,
+              m.barcode, m.unit, pi.batch_id, b.batch_no, b.expiry_date,
               pi.quantity, pi.purchase_price, pi.sale_price, m.sale_price AS medicine_sale_price,
               COALESCE(r.returned_quantity, 0) AS returned_quantity
        FROM purchase_items pi

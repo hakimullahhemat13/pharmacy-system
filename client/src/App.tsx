@@ -162,6 +162,9 @@ interface SupplierRow extends Supplier {
   purchases_total: number | string;
   paid_total: number | string;
   due_total: number | string;
+  bills_count?: number | string;
+  paid_bills_count?: number | string;
+  due_bills_count?: number | string;
 }
 
 interface SupplierPaymentRow {
@@ -180,10 +183,13 @@ interface PurchaseRow {
   supplier_id: string | null;
   invoice_no: string | null;
   purchase_date: string;
+  created_at?: string;
   total_amount: number | string;
   paid_amount: number | string;
   supplier_name: string | null;
   returned_total: number | string;
+  medicines_count?: number | string;
+  total_quantity?: number | string;
   approval_status?: string;
   rejection_note?: string | null;
 }
@@ -260,6 +266,12 @@ interface PurchaseDetailItem {
   id: string;
   medicine_id: string;
   medicine_name: string;
+  generic_name?: string | null;
+  company?: string | null;
+  barcode?: string | null;
+  unit?: string | null;
+  sale_price?: number | string | null;
+  medicine_sale_price?: number | string | null;
   batch_id: string;
   batch_no: string;
   expiry_date: string;
@@ -269,6 +281,9 @@ interface PurchaseDetailItem {
 }
 
 interface PurchaseDetail extends PurchaseRow {
+  notes?: string | null;
+  supplier_phone?: string | null;
+  supplier_address?: string | null;
   items: PurchaseDetailItem[];
 }
 
@@ -3520,6 +3535,8 @@ function SuppliersPage({ lang }: { lang: Lang }) {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const [detail, setDetail] = useState<SupplierDetail | null>(null);
+  const [billDetail, setBillDetail] = useState<PurchaseDetail | null>(null);
+  const [billError, setBillError] = useState('');
   const [eName, setEName] = useState('');
   const [ePhone, setEPhone] = useState('');
   const [eAddress, setEAddress] = useState('');
@@ -3599,6 +3616,8 @@ function SuppliersPage({ lang }: { lang: Lang }) {
   };
 
   const openDetail = async (id: string) => {
+    setBillDetail(null);
+    setBillError('');
     setPayMsg('');
     setPayError('');
     setEditMsg('');
@@ -3613,6 +3632,16 @@ function SuppliersPage({ lang }: { lang: Lang }) {
       setEDate(String(s.created_at).slice(0, 10));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error');
+    }
+  };
+
+  const openBill = async (id: string) => {
+    setBillError('');
+    try {
+      const data = await api.get(`/purchases/${id}`);
+      setBillDetail(data.purchase as PurchaseDetail);
+    } catch (err) {
+      setBillError(err instanceof Error ? err.message : 'Error');
     }
   };
 
@@ -3761,7 +3790,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
       <div className="panel">
         <input
           className="search-input"
-          placeholder={t(lang, 'suppliers')}
+          placeholder={t(lang, 'searchSupplier')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -3771,6 +3800,9 @@ function SuppliersPage({ lang }: { lang: Lang }) {
               <tr>
                 <th>{t(lang, 'name')}</th>
                 <th>{t(lang, 'phone')}</th>
+                <th>{t(lang, 'billsCount')}</th>
+                <th>{t(lang, 'paidBills')}</th>
+                <th>{t(lang, 'dueBills')}</th>
                 <th>{t(lang, 'totalPurchased')}</th>
                 <th>{t(lang, 'paidAmount')}</th>
                 <th>{t(lang, 'due')}</th>
@@ -3783,6 +3815,9 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                 <tr key={s.id}>
                   <td>{s.name}</td>
                   <td>{s.phone || '—'}</td>
+                  <td>{fmt(Number(s.bills_count || 0))}</td>
+                  <td>{fmt(Number(s.paid_bills_count || 0))}</td>
+                  <td>{fmt(Number(s.due_bills_count || 0))}</td>
                   <td>{fmt(Number(s.purchases_total))}</td>
                   <td>{fmt(Number(s.paid_total))}</td>
                   <td>
@@ -3827,7 +3862,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
               ))}
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="muted">
+                  <td colSpan={10} className="muted">
                     {t(lang, 'noResults')}
                   </td>
                 </tr>
@@ -3848,6 +3883,39 @@ function SuppliersPage({ lang }: { lang: Lang }) {
             </button>
           </div>
           <div className="detail-stats">
+            <div className="detail-stat">
+              <span className="detail-stat-label">{t(lang, 'billsCount')}</span>
+              <span className="detail-stat-value">{fmt(detail.purchases.length)}</span>
+            </div>
+            {(() => {
+              // Same oldest-first order as the server list count
+              // (purchase_date, created_at, id), so the paid/due bill
+              // numbers here always match the Suppliers list — sorting
+              // by date alone left same-day bills in reverse order.
+              const oldestFirst = [...detail.purchases].sort((a, b) =>
+                String(a.purchase_date).localeCompare(String(b.purchase_date)) ||
+                String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
+                String(a.id).localeCompare(String(b.id))
+              );
+              let cum = 0;
+              let paidBills = 0;
+              for (const p of oldestFirst) {
+                cum += Number(p.total_amount) - Number(p.returned_total || 0);
+                if (cum <= Number(detail.paid_total) + 0.005) paidBills += 1;
+              }
+              return (
+                <>
+                  <div className="detail-stat">
+                    <span className="detail-stat-label">{t(lang, 'paidBills')}</span>
+                    <span className="detail-stat-value">{fmt(paidBills)}</span>
+                  </div>
+                  <div className="detail-stat">
+                    <span className="detail-stat-label">{t(lang, 'dueBills')}</span>
+                    <span className="detail-stat-value">{fmt(detail.purchases.length - paidBills)}</span>
+                  </div>
+                </>
+              );
+            })()}
             <div className="detail-stat">
               <span className="detail-stat-label">{t(lang, 'totalPurchased')}</span>
               <span className="detail-stat-value">
@@ -3951,9 +4019,12 @@ function SuppliersPage({ lang }: { lang: Lang }) {
               <tr>
                 <th>{t(lang, 'invoiceNo')}</th>
                 <th>{t(lang, 'date')}</th>
+                <th>{t(lang, 'medicineTypes')}</th>
+                <th>{t(lang, 'quantity')}</th>
                 <th>{t(lang, 'netTotal')}</th>
                 <th>{t(lang, 'paidAmount')}</th>
                 <th>{t(lang, 'due')}</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -3961,7 +4032,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                 const netP = Number(p.total_amount) - Number(p.returned_total || 0);
                 const dueP = Math.max(0, netP - Number(p.paid_amount));
                 return (
-                  <tr key={p.id}>
+                  <tr key={p.id} onClick={() => openBill(p.id)} style={{ cursor: 'pointer' }}>
                     <td>
                       {p.invoice_no || '—'}{' '}
                       {Number(p.returned_total || 0) > 0 && (
@@ -3975,15 +4046,28 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                       )}
                     </td>
                     <td>{String(p.purchase_date).slice(0, 10)}</td>
+                    <td>{fmt(Number(p.medicines_count || 0))}</td>
+                    <td>{fmt(Number(p.total_quantity || 0))}</td>
                     <td>{fmt(netP)}</td>
                     <td>{fmt(Number(p.paid_amount))}</td>
                     <td className={dueP > 0 ? 'qty-low' : 'muted'}>{dueP > 0 ? fmt(dueP) : '—'}</td>
+                    <td>
+                      <button
+                        className="btn small action-account-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openBill(p.id);
+                        }}
+                      >
+                        {t(lang, 'purchaseDetails')}
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
               {detail.purchases.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="muted">
+                  <td colSpan={8} className="muted">
                     {t(lang, 'noResults')}
                   </td>
                 </tr>
@@ -3991,6 +4075,111 @@ function SuppliersPage({ lang }: { lang: Lang }) {
             </tbody>
           </table>
           </div>
+          {billError && <div className="error-box">{billError}</div>}
+          {billDetail && (
+            <div className="panel" style={{ marginTop: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ margin: 0 }}>
+                  {t(lang, 'purchaseDetails')}: {billDetail.invoice_no || '—'} ·{' '}
+                  {billDetail.supplier_name || detail.name}
+                </h3>
+                <button className="btn small" onClick={() => setBillDetail(null)}>
+                  ✕
+                </button>
+              </div>
+              <p className="muted">
+                {t(lang, 'dateLabel')}: {String(billDetail.purchase_date).slice(0, 10)}
+                {billDetail.supplier_phone ? ` · ${t(lang, 'phone')}: ${billDetail.supplier_phone}` : ''}
+                {billDetail.supplier_address ? ` · ${t(lang, 'address')}: ${billDetail.supplier_address}` : ''}
+              </p>
+              <div className="detail-stats">
+                <div className="detail-stat">
+                  <span className="detail-stat-label">{t(lang, 'medicineTypes')}</span>
+                  <span className="detail-stat-value">
+                    {fmt(new Set(billDetail.items.map((it) => it.medicine_id)).size)}
+                  </span>
+                </div>
+                <div className="detail-stat">
+                  <span className="detail-stat-label">{t(lang, 'quantity')}</span>
+                  <span className="detail-stat-value">
+                    {fmt(billDetail.items.reduce((sum, it) => sum + Number(it.quantity), 0))}
+                  </span>
+                </div>
+                <div className="detail-stat">
+                  <span className="detail-stat-label">{t(lang, 'netTotal')}</span>
+                  <span className="detail-stat-value">
+                    {fmt(Number(billDetail.total_amount) - Number(billDetail.returned_total || 0))}{' '}
+                    {t(lang, 'currency')}
+                  </span>
+                </div>
+                <div className="detail-stat">
+                  <span className="detail-stat-label">{t(lang, 'paidAmount')}</span>
+                  <span className="detail-stat-value">
+                    {fmt(Number(billDetail.paid_amount))} {t(lang, 'currency')}
+                  </span>
+                </div>
+                <div className="detail-stat">
+                  <span className="detail-stat-label">{t(lang, 'due')}</span>
+                  <span className="detail-stat-value">
+                    {fmt(
+                      Math.max(
+                        0,
+                        Number(billDetail.total_amount) -
+                          Number(billDetail.returned_total || 0) -
+                          Number(billDetail.paid_amount)
+                      )
+                    )}{' '}
+                    {t(lang, 'currency')}
+                  </span>
+                </div>
+              </div>
+              {billDetail.notes && (
+                <p>
+                  {t(lang, 'remarks')}: {billDetail.notes}
+                </p>
+              )}
+              <div className="table-scroll">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{t(lang, 'name')}</th>
+                      <th>{t(lang, 'genericName')}</th>
+                      <th>{t(lang, 'company')}</th>
+                      <th>{t(lang, 'barcodeLabel')}</th>
+                      <th>{t(lang, 'batch')}</th>
+                      <th>{t(lang, 'expiryDate')}</th>
+                      <th>{t(lang, 'quantity')}</th>
+                      <th>{t(lang, 'returnedQty')}</th>
+                      <th>{t(lang, 'remaining')}</th>
+                      <th>{t(lang, 'purchasePrice')}</th>
+                      <th>{t(lang, 'salePrice')}</th>
+                      <th>{t(lang, 'lineTotal')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {billDetail.items.map((it) => (
+                      <tr key={it.id}>
+                        <td>{it.medicine_name}</td>
+                        <td>{it.generic_name || '—'}</td>
+                        <td>{it.company || '—'}</td>
+                        <td>{it.barcode || '—'}</td>
+                        <td>{it.batch_no}</td>
+                        <td>{String(it.expiry_date).slice(0, 10)}</td>
+                        <td>{fmt(Number(it.quantity))}</td>
+                        <td>{Number(it.returned_quantity) ? fmt(Number(it.returned_quantity)) : '—'}</td>
+                        <td>{fmt(Number(it.quantity) - Number(it.returned_quantity || 0))}</td>
+                        <td>{fmt(Number(it.purchase_price))}</td>
+                        <td>
+                          {fmt(Number(it.sale_price ?? it.medicine_sale_price ?? 0))}
+                        </td>
+                        <td>{fmt(Number(it.quantity) * Number(it.purchase_price))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </>
@@ -4602,6 +4791,34 @@ function PurchasesPage({ lang }: { lang: Lang }) {
             />
           </label>
         </div>
+        {(purQuery.trim() || purFrom || purTo) && purchases.length > 0 && (
+          <p className="muted">
+            {t(lang, 'billsCount')}: {fmt(purchases.length)} · {t(lang, 'netTotal')}:{' '}
+            {fmt(
+              purchases.reduce(
+                (sum, p) => sum + Number(p.total_amount) - Number(p.returned_total || 0),
+                0
+              )
+            )}{' '}
+            {t(lang, 'currency')} · {t(lang, 'paidAmount')}:{' '}
+            {fmt(purchases.reduce((sum, p) => sum + Number(p.paid_amount), 0))}{' '}
+            {t(lang, 'currency')} · {t(lang, 'due')}:{' '}
+            {fmt(
+              purchases.reduce(
+                (sum, p) =>
+                  sum +
+                  Math.max(
+                    0,
+                    Number(p.total_amount) -
+                      Number(p.returned_total || 0) -
+                      Number(p.paid_amount)
+                  ),
+                0
+              )
+            )}{' '}
+            {t(lang, 'currency')}
+          </p>
+        )}
         {listError && <div className="error-box">{listError}</div>}
         {listMsg && <div className="success-box">{listMsg}</div>}
         {purchases.length === 0 ? (
@@ -4626,7 +4843,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                   const net = Number(p.total_amount) - returned;
                   const due = Math.max(0, net - Number(p.paid_amount));
                   return (
-                    <tr key={p.id}>
+                    <tr key={p.id} onClick={() => openDetail(p.id)} style={{ cursor: 'pointer' }}>
                       <td>
                         {p.invoice_no || '—'}{' '}
                         {returned > 0 &&
@@ -4650,7 +4867,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                       <td>{fmt(net)}</td>
                       <td>{fmt(Number(p.paid_amount))}</td>
                       <td className={due > 0 ? 'qty-low' : 'muted'}>{due > 0 ? fmt(due) : '—'}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
+                      <td style={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                         <button className="btn small action-account-btn" onClick={() => openDetail(p.id)}>
                           {t(lang, 'purchaseDetails')}
                         </button>{' '}

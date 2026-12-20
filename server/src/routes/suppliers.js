@@ -127,11 +127,14 @@ router.get('/', authRequired, requireRole('admin', 'pharmacist'), async (req, re
   try {
     const [rows] = await pool.query(
       `SELECT s.id, s.branch_id, s.name, s.phone, s.address, s.created_at,
+              COALESCE(p.bills_count, 0) AS bills_count,
+              COALESCE(bc.paid_bills_count, 0) AS paid_bills_count,
+              COALESCE(bc.due_bills_count, 0) AS due_bills_count,
               COALESCE(p.purchases_total, 0) - COALESCE(r.returns_total, 0) AS purchases_total,
               COALESCE(p.paid_at_purchase, 0) + COALESCE(pay.payments_total, 0) AS paid_total
        FROM suppliers s
        LEFT JOIN (
-         SELECT supplier_id, SUM(total_amount) AS purchases_total, SUM(paid_amount) AS paid_at_purchase
+         SELECT supplier_id, COUNT(*) AS bills_count, SUM(total_amount) AS purchases_total, SUM(paid_amount) AS paid_at_purchase
          FROM purchases WHERE branch_id = ? AND is_deleted = 0 AND approval_status = 'approved' AND supplier_id IS NOT NULL
          GROUP BY supplier_id
        ) p ON p.supplier_id = s.id
@@ -147,9 +150,37 @@ router.get('/', authRequired, requireRole('admin', 'pharmacist'), async (req, re
          WHERE pu.branch_id = ? AND pr.is_deleted = 0 AND pu.is_deleted = 0 AND pu.supplier_id IS NOT NULL
          GROUP BY pu.supplier_id
        ) r ON r.supplier_id = s.id
+       LEFT JOIN (
+         SELECT supplier_id, COUNT(*) AS bills_count,
+                SUM(CASE WHEN cum_net <= paid_total + 0.005 THEN 1 ELSE 0 END) AS paid_bills_count,
+                SUM(CASE WHEN cum_net <= paid_total + 0.005 THEN 0 ELSE 1 END) AS due_bills_count
+         FROM (
+           SELECT pu.supplier_id,
+                  SUM(pu.total_amount - COALESCE(r2.returned_total, 0)) OVER (
+                    PARTITION BY pu.supplier_id
+                    ORDER BY pu.purchase_date, pu.created_at, pu.id
+                    ROWS UNBOUNDED PRECEDING
+                  ) AS cum_net,
+                  SUM(pu.paid_amount) OVER (PARTITION BY pu.supplier_id)
+                    + COALESCE(pay2.payments_total, 0) AS paid_total
+           FROM purchases pu
+           LEFT JOIN (
+             SELECT purchase_id, SUM(quantity * unit_price) AS returned_total
+             FROM purchase_returns WHERE is_deleted = 0 GROUP BY purchase_id
+           ) r2 ON r2.purchase_id = pu.id
+           LEFT JOIN (
+             SELECT supplier_id, SUM(amount) AS payments_total
+             FROM supplier_payments WHERE branch_id = ? AND is_deleted = 0
+             GROUP BY supplier_id
+           ) pay2 ON pay2.supplier_id = pu.supplier_id
+           WHERE pu.branch_id = ? AND pu.is_deleted = 0
+             AND pu.approval_status = 'approved' AND pu.supplier_id IS NOT NULL
+         ) x
+         GROUP BY supplier_id
+       ) bc ON bc.supplier_id = s.id
        WHERE s.branch_id = ? AND s.is_deleted = 0
        ORDER BY s.name`,
-      [req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id]
+      [req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id]
     );
     const suppliers = rows.map((r) => ({
       ...r,
@@ -174,14 +205,21 @@ router.get('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
     }
     const money = await supplierMoney(pool, branchId, req.params.id);
     const [purchases] = await pool.query(
-      `SELECT pu.id, pu.invoice_no, pu.purchase_date, pu.total_amount, pu.paid_amount,
+      `SELECT pu.id, pu.invoice_no, pu.purchase_date, pu.created_at, pu.total_amount, pu.paid_amount,
               pu.approval_status, pu.rejection_note,
-              COALESCE(r.returned_total, 0) AS returned_total
+              COALESCE(r.returned_total, 0) AS returned_total,
+              COALESCE(it.medicines_count, 0) AS medicines_count,
+              COALESCE(it.total_quantity, 0) AS total_quantity
        FROM purchases pu
        LEFT JOIN (
          SELECT purchase_id, SUM(quantity * unit_price) AS returned_total
          FROM purchase_returns WHERE is_deleted = 0 GROUP BY purchase_id
        ) r ON r.purchase_id = pu.id
+       LEFT JOIN (
+         SELECT purchase_id, COUNT(DISTINCT medicine_id) AS medicines_count,
+                SUM(quantity) AS total_quantity
+         FROM purchase_items GROUP BY purchase_id
+       ) it ON it.purchase_id = pu.id
        WHERE pu.branch_id = ? AND pu.supplier_id = ? AND pu.is_deleted = 0 AND pu.approval_status = 'approved'
        ORDER BY pu.purchase_date DESC, pu.created_at DESC`,
       [branchId, req.params.id]
