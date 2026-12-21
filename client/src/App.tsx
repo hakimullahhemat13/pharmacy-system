@@ -1260,11 +1260,11 @@ function Dashboard({
             <div className="card dash-card accent-amber">
               <div className="card-top">
                 <span className="card-icon">🏷️</span>
-                <span className="card-label">{t(lang, 'stockValue')}</span>
+                <span className="card-label">{t(lang, 'saleValue')}</span>
               </div>
               <div className="card-value">{fmt(stockTotals.sale_value)}</div>
               <div className="card-sub">
-                {t(lang, 'cost')}: {fmt(stockTotals.cost_total)}
+                {t(lang, 'purchaseCost')}: {fmt(stockTotals.cost_total)}
               </div>
             </div>
           )}
