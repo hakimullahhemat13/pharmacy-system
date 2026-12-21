@@ -361,7 +361,7 @@ interface PurchRow {
   net: number;
 }
 
-type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'customerVoucher' | 'addStock' | 'purchases' | 'purchaseReturn' | 'companyVoucher' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp';
+type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'customerVoucher' | 'addStock' | 'purchases' | 'purchaseReturn' | 'companyVoucher' | 'availableStock' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp';
 
 const USER_KEY = 'pharmacy_user';
 const LANG_KEY = 'pharmacy_lang';
@@ -585,8 +585,8 @@ export default function App() {
     user.role === 'cashier'
       ? ['dashboard', 'sales', 'customers', 'settings', 'backup', 'whatsapp']
       : user.role === 'pharmacist'
-        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp']
-        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp'];
+        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp']
+        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp'];
   // Menu order: daily work first, then stock, buying, people, analysis,
   // and the system sections (backup, settings) last.
   const allMenu: { key: Page; label: string; icon: string }[] = [
@@ -601,6 +601,7 @@ export default function App() {
     { key: 'purchases', label: t(lang, 'purchaseStock'), icon: '📦' },
     { key: 'purchaseReturn', label: t(lang, 'purchaseReturn'), icon: '↩️' },
     { key: 'companyVoucher', label: t(lang, 'companyVoucher'), icon: '🧾' },
+    { key: 'availableStock', label: t(lang, 'availableStockReport'), icon: '📋' },
     { key: 'suppliers', label: t(lang, 'suppliers'), icon: '🚚' },
     { key: 'reports', label: t(lang, 'reports'), icon: '📊' },
     { key: 'whatsapp', label: t(lang, 'whatsapp'), icon: '📲' },
@@ -710,9 +711,10 @@ export default function App() {
         {visiblePage === 'customers' && <CustomersPage lang={lang} role={user.role} />}
         {visiblePage === 'customerVoucher' && <CustomerVoucherPage lang={lang} />}
         {visiblePage === 'companyVoucher' && <CompanyVoucherPage lang={lang} />}
+        {visiblePage === 'availableStock' && <AvailableStockPage lang={lang} />}
         {visiblePage === 'backup' && <BackupPage lang={lang} isAdmin={user.role === 'admin'} onLogout={logout} />}
         {visiblePage === 'settings' && <SettingsPage lang={lang} user={user} setLang={setLang} isMainAdmin={approvalInfo?.isMainAdmin ?? false} />}
-        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'customerVoucher' && page !== 'companyVoucher' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && (
+        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'customerVoucher' && page !== 'companyVoucher' && page !== 'availableStock' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && (
           <>
             <h2>{menu.find((m) => m.key === page)?.label}</h2>
             <div className="panel">
@@ -1486,6 +1488,7 @@ function Dashboard({
 // with stock is listed, soonest-expiring first, with search and a filter.
 interface ExpiryBatch {
   batch_id: string;
+  medicine_id: string;
   batch_no: string;
   expiry_date: string;
   quantity_on_hand: number;
@@ -4294,6 +4297,96 @@ function CompanyVoucherPage({ lang }: { lang: Lang }) {
           )}
         </div>
       )}
+    </>
+  );
+}
+
+function AvailableStockPage({ lang }: { lang: Lang }) {
+  const [batches, setBatches] = useState<ExpiryBatch[]>([]);
+  const [stock, setStock] = useState<StockRow[]>([]);
+  const [query, setQuery] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    Promise.all([api.get('/stock/all-batches'), api.get('/stock')])
+      .then(([b, s]) => {
+        setBatches(b.batches as ExpiryBatch[]);
+        setStock(s.stock as StockRow[]);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Error'));
+  }, []);
+
+  const salePrice = (medicineId: string) =>
+    Number(stock.find((r) => r.medicine_id === medicineId)?.sale_price || 0);
+  const shown = batches.filter(
+    (b) =>
+      !query.trim() ||
+      b.medicine_name.toLowerCase().includes(query.trim().toLowerCase()) ||
+      (b.barcode || '').includes(query.trim()) ||
+      b.batch_no.toLowerCase().includes(query.trim().toLowerCase())
+  );
+  const totalQty = shown.reduce((sum, b) => sum + Number(b.quantity_on_hand), 0);
+  const totalValue = shown.reduce(
+    (sum, b) => sum + Number(b.quantity_on_hand) * Number(b.purchase_price || 0),
+    0
+  );
+
+  return (
+    <>
+      <div className="dash-head">
+        <h2>📋 {t(lang, 'availableStockReport')}</h2>
+      </div>
+      <div className="panel">
+        <input
+          className="search-input"
+          placeholder={t(lang, 'searchMedicine')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {error && <div className="error-box">{error}</div>}
+        <div className="table-scroll excel-scroll">
+          <table className="excel-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t(lang, 'medicines')}</th>
+                <th>{t(lang, 'batch')}</th>
+                <th>{t(lang, 'expiryDate')}</th>
+                <th>{t(lang, 'quantity')}</th>
+                <th>{t(lang, 'purchasePrice')}</th>
+                <th>{t(lang, 'salePrice')}</th>
+                <th>{t(lang, 'lineTotal')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((b, idx) => (
+                <tr key={b.batch_id}>
+                  <td>{idx + 1}</td>
+                  <td>{b.medicine_name}</td>
+                  <td>{b.batch_no}</td>
+                  <td>
+                    {String(b.expiry_date).slice(0, 10)}
+                    {b.level === 'expired' && <span className="badge expired"> {t(lang, 'expired')}</span>}
+                  </td>
+                  <td><strong>{fmt(Number(b.quantity_on_hand))}</strong></td>
+                  <td>{fmt(Number(b.purchase_price || 0))}</td>
+                  <td>{fmt(salePrice(b.medicine_id))}</td>
+                  <td>{fmt(Number(b.quantity_on_hand) * Number(b.purchase_price || 0))}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={4}><strong>{t(lang, 'total')}</strong></td>
+                <td><strong>{fmt(totalQty)}</strong></td>
+                <td></td>
+                <td></td>
+                <td><strong>{fmt(totalValue)} {t(lang, 'currency')}</strong></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
     </>
   );
 }
