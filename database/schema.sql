@@ -219,6 +219,8 @@ CREATE TABLE sale_items (
   batch_id     CHAR(36)      NOT NULL,
   quantity     INT           NOT NULL,
   unit_price   DECIMAL(12,2) NOT NULL DEFAULT 0,
+  list_price   DECIMAL(12,2) NULL,
+  discount_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
   cost_price   DECIMAL(12,2) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   KEY idx_sitems_sale (sale_id),

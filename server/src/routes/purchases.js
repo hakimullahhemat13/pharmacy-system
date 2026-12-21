@@ -337,8 +337,11 @@ router.get('/', authRequired, requireRole('admin', 'pharmacist'), async (req, re
     const params = [req.user.branch_id];
     const q = String(req.query.q || '').trim();
     if (q) {
-      where.push('(p.invoice_no LIKE ? OR s.name LIKE ?)');
-      params.push(`%${q}%`, `%${q}%`);
+      where.push(`(p.invoice_no LIKE ? OR s.name LIKE ? OR EXISTS (
+        SELECT 1 FROM purchase_items pi JOIN medicines m ON m.id = pi.medicine_id
+        WHERE pi.purchase_id = p.id AND (m.name LIKE ? OR m.generic_name LIKE ? OR m.barcode LIKE ?)
+      ))`);
+      params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
     }
     if (isValidDateString(req.query.from)) {
       where.push('DATE(p.purchase_date) >= ?');
@@ -352,7 +355,10 @@ router.get('/', authRequired, requireRole('admin', 'pharmacist'), async (req, re
       `SELECT p.id, p.supplier_id, p.invoice_no, p.purchase_date, p.total_amount, p.paid_amount, p.notes,
               p.approval_status, p.rejection_note,
               s.name AS supplier_name,
-              COALESCE(r.returned_total, 0) AS returned_total
+              COALESCE(r.returned_total, 0) AS returned_total,
+              (SELECT GROUP_CONCAT(CONCAT(m.name, ' ×', pi.quantity) ORDER BY m.name SEPARATOR ', ')
+               FROM purchase_items pi JOIN medicines m ON m.id = pi.medicine_id
+               WHERE pi.purchase_id = p.id) AS medicines_list
        FROM purchases p
        LEFT JOIN suppliers s ON s.id = p.supplier_id
        LEFT JOIN (

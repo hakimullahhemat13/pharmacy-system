@@ -67,6 +67,8 @@ interface SaleItemDetail {
   expiry_date: string;
   quantity: number;
   unit_price: number | string;
+  list_price?: number | string | null;
+  discount_percent?: number | string | null;
   cost_price: number | string;
   returned_quantity: number;
 }
@@ -123,7 +125,10 @@ interface CustomerHistorySale {
 interface BillItem {
   medicine_id: string;
   name: string;
-  unit_price: number;
+  unit_price: string;
+  original_price: number;
+  cost_price: number;
+  discount_percent: string;
   quantity: number;
 }
 
@@ -140,6 +145,7 @@ interface SaleRow {
   paid_total?: number;
   due_amount?: number;
   voided?: number;
+  medicines_list?: string | null;
 }
 
 interface MedOption {
@@ -192,6 +198,7 @@ interface PurchaseRow {
   total_quantity?: number | string;
   approval_status?: string;
   rejection_note?: string | null;
+  medicines_list?: string | null;
 }
 
 interface ApprovalCounts {
@@ -354,7 +361,7 @@ interface PurchRow {
   net: number;
 }
 
-type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'purchases' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp';
+type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'addStock' | 'purchases' | 'purchaseReturn' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp';
 
 const USER_KEY = 'pharmacy_user';
 const LANG_KEY = 'pharmacy_lang';
@@ -578,18 +585,21 @@ export default function App() {
     user.role === 'cashier'
       ? ['dashboard', 'sales', 'customers', 'settings', 'backup', 'whatsapp']
       : user.role === 'pharmacist'
-        ? ['dashboard', 'medicines', 'expiry', 'sales', 'purchases', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp']
-        : ['dashboard', 'medicines', 'expiry', 'sales', 'purchases', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp'];
+        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'addStock', 'purchases', 'purchaseReturn', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp']
+        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'addStock', 'purchases', 'purchaseReturn', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp'];
   // Menu order: daily work first, then stock, buying, people, analysis,
   // and the system sections (backup, settings) last.
   const allMenu: { key: Page; label: string; icon: string }[] = [
     { key: 'dashboard', label: t(lang, 'dashboard'), icon: '🏠' },
-    { key: 'sales', label: t(lang, 'sales'), icon: '🧾' },
+    { key: 'sales', label: t(lang, 'saleInvoice'), icon: '🧾' },
+    { key: 'salesReturn', label: t(lang, 'salesReturn'), icon: '↩️' },
+    { key: 'customers', label: t(lang, 'customers'), icon: '👥' },
     { key: 'medicines', label: t(lang, 'medicines'), icon: '💊' },
     { key: 'expiry', label: t(lang, 'expiryDates'), icon: '📅' },
-    { key: 'purchases', label: t(lang, 'purchases'), icon: '📦' },
+    { key: 'addStock', label: t(lang, 'addStock'), icon: '➕' },
+    { key: 'purchases', label: t(lang, 'purchaseStock'), icon: '📦' },
+    { key: 'purchaseReturn', label: t(lang, 'purchaseReturn'), icon: '↩️' },
     { key: 'suppliers', label: t(lang, 'suppliers'), icon: '🚚' },
-    { key: 'customers', label: t(lang, 'customers'), icon: '👥' },
     { key: 'reports', label: t(lang, 'reports'), icon: '📊' },
     { key: 'whatsapp', label: t(lang, 'whatsapp'), icon: '📲' },
     { key: 'approvals', label: t(lang, 'approvals'), icon: '🔔' },
@@ -682,14 +692,17 @@ export default function App() {
         {visiblePage === 'medicines' && <Medicines lang={lang} prefillBarcode={prefillBarcode} onPrefillConsumed={() => setPrefillBarcode('')} />}
         {visiblePage === 'expiry' && <ExpiryPage lang={lang} />}
         {visiblePage === 'sales' && <SalesPage lang={lang} role={user.role} onAddMedicine={goAddMedicine} />}
+        {visiblePage === 'salesReturn' && <SalesReturnPage lang={lang} />}
+        {visiblePage === 'addStock' && <AddStockPage lang={lang} />}
         {visiblePage === 'purchases' && <PurchasesPage lang={lang} />}
+        {visiblePage === 'purchaseReturn' && <PurchaseReturnPage lang={lang} />}
         {visiblePage === 'suppliers' && <SuppliersPage lang={lang} />}
         {visiblePage === 'reports' && <ReportsPage lang={lang} role={user.role} isMainAdmin={approvalInfo?.isMainAdmin ?? false} />}
         {visiblePage === 'whatsapp' && <WhatsAppPage lang={lang} isMainAdmin={approvalInfo?.isMainAdmin ?? false} />}
         {visiblePage === 'customers' && <CustomersPage lang={lang} role={user.role} />}
         {visiblePage === 'backup' && <BackupPage lang={lang} isAdmin={user.role === 'admin'} onLogout={logout} />}
         {visiblePage === 'settings' && <SettingsPage lang={lang} user={user} setLang={setLang} isMainAdmin={approvalInfo?.isMainAdmin ?? false} />}
-        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'purchases' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && (
+        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && (
           <>
             <h2>{menu.find((m) => m.key === page)?.label}</h2>
             <div className="panel">
@@ -2339,44 +2352,6 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
               <input type="number" min="0" max="24" step="1" value={form.warn_months} onChange={set('warn_months')} />
             </div>
           </div>
-          {!editingId && (
-            <>
-              <h4 style={{ margin: '16px 0 8px' }}>📦 {t(lang, 'initialStock')}</h4>
-              <div className="form-grid">
-                <div className="field">
-                  <label>{t(lang, 'qty')}</label>
-                  <input type="number" min="0" step="1" value={form.init_qty} onChange={set('init_qty')} />
-                </div>
-                <div className="field">
-                  <label>{t(lang, 'purchasePrice')}</label>
-                  <input type="number" min="0" step="0.01" value={form.init_price} onChange={set('init_price')} />
-                </div>
-                <div className="field">
-                  <label>{t(lang, 'expiryDate')}</label>
-                  <input type="date" value={form.init_expiry} onChange={set('init_expiry')} />
-                </div>
-                <div className="field">
-                  <label>{t(lang, 'batch')}</label>
-                  <input value={form.init_batch} onChange={set('init_batch')} placeholder="B1" />
-                </div>
-                <div className="field">
-                  <label>{t(lang, 'supplier')}</label>
-                  <select
-                    className="field-select"
-                    value={form.init_supplier}
-                    onChange={(e) => setForm((f) => ({ ...f, init_supplier: e.target.value }))}
-                  >
-                    <option value="">—</option>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </>
-          )}
           {error && <div className="error-box">{error}</div>}
           {msg && <div className="success-box">{msg}</div>}
           <button className="btn-save" type="submit" disabled={busy}>
@@ -2663,7 +2638,10 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
         {
           medicine_id: med.medicine_id,
           name: med.name,
-          unit_price: Number(med.sale_price),
+          unit_price: String(Number(med.sale_price)),
+          original_price: Number(med.sale_price),
+          cost_price: Number(med.cost_price || 0),
+          discount_percent: '',
           quantity: 1,
         },
       ];
@@ -2710,10 +2688,22 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
     );
   };
 
+  const setPrice = (medicineId: string, price: string) =>
+    setBill((b) =>
+      b.map((i) => (i.medicine_id === medicineId ? { ...i, unit_price: price } : i))
+    );
+
+  const setDisPercent = (medicineId: string, value: string) =>
+    setBill((b) =>
+      b.map((i) => (i.medicine_id === medicineId ? { ...i, discount_percent: value } : i))
+    );
+  const effectivePrice = (i: BillItem) =>
+    (Number(i.unit_price) || 0) * (1 - (Number(i.discount_percent) || 0) / 100);
+
   const removeItem = (medicineId: string) =>
     setBill((b) => b.filter((i) => i.medicine_id !== medicineId));
 
-  const subtotal = bill.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
+  const subtotal = bill.reduce((sum, i) => sum + effectivePrice(i) * i.quantity, 0);
   const totalItems = bill.reduce((sum, i) => sum + i.quantity, 0);
   const discountNum = discount === '' ? 0 : Number(discount) || 0;
   const net = Math.max(0, subtotal - discountNum);
@@ -2725,6 +2715,24 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
     setMsg('');
     if (bill.length === 0) {
       setError(t(lang, 'billEmpty'));
+      return;
+    }
+    const badPrice = bill.find(
+      (i) => i.unit_price === '' || !Number.isFinite(Number(i.unit_price)) || Number(i.unit_price) < 0
+    );
+    if (badPrice) {
+      setError(`${t(lang, 'salePrice')}: ${badPrice.name}`);
+      return;
+    }
+    const badDis = bill.find(
+      (i) =>
+        i.discount_percent !== '' &&
+        (!Number.isFinite(Number(i.discount_percent)) ||
+          Number(i.discount_percent) < 0 ||
+          Number(i.discount_percent) > 100)
+    );
+    if (badDis) {
+      setError(`${t(lang, 'disPercent')}: ${badDis.name}`);
       return;
     }
     if (discountNum < 0) {
@@ -2750,7 +2758,12 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
     setBusy(true);
     try {
       const data = await api.post('/sales', {
-        items: bill.map((i) => ({ medicine_id: i.medicine_id, quantity: i.quantity })),
+        items: bill.map((i) => ({
+          medicine_id: i.medicine_id,
+          quantity: i.quantity,
+          unit_price: Number(i.unit_price),
+          discount_percent: Number(i.discount_percent) || 0,
+        })),
         discount: discountNum,
         customer_id: customerId || undefined,
         paid_amount: paid === '' ? undefined : paidNum,
@@ -2824,49 +2837,11 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
       ? 0
       : Number(detail.net_total) / Number(detail.total_amount)
     : 0;
-  const refundPreview = detail
-    ? detail.items.reduce((sum, it) => {
-        const rq = Number(retQtys[it.item_id]) || 0;
-        return sum + rq * Number(it.unit_price) * refundFactor;
-      }, 0)
-    : 0;
 
   const detailDue = detail ? Number(detail.due_amount || 0) : 0;
   const detailAllReturned = detail
     ? detail.items.every((it) => it.returned_quantity >= it.quantity)
     : false;
-
-  const submitReturn = async () => {
-    if (!detail) return;
-    setRetError('');
-    setRetMsg('');
-    const items = detail.items
-      .map((it) => ({ item_id: it.item_id, quantity: Number(retQtys[it.item_id]) || 0 }))
-      .filter((x) => x.quantity > 0);
-    if (items.length === 0) {
-      setRetError(t(lang, 'nothingToReturn'));
-      return;
-    }
-    setRetBusy(true);
-    try {
-      const prevRefunded = Number(detail.refunded_total || 0);
-      await api.post(`/sales/${detail.id}/return`, { items });
-      setRetQtys({});
-      const fresh = await api.get(`/sales/${detail.id}`);
-      setDetail(fresh.sale as SaleDetail);
-      // The refund for this return is the change in the refetched
-      // bill's (discount-net) refunded total, not the gross response.
-      const refunded = Math.max(
-        0,
-        Number((fresh.sale as SaleDetail).refunded_total || 0) - prevRefunded
-      );
-      setRetMsg(`${t(lang, 'returnDone')} — ${fmt(refunded)} ${t(lang, 'currency')}`);
-      await Promise.all([loadStock(), loadRecent(), loadToday()]);
-    } catch (err) {
-      setRetError(err instanceof Error ? err.message : 'Error');
-    }
-    setRetBusy(false);
-  };
 
   const submitPayment = async () => {
     if (!detail) return;
@@ -2965,22 +2940,47 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
               </button>
             </div>
           )}
-          {results.map((r) => (
-            <button key={r.medicine_id} className="result-row" onClick={() => addToBill(r)}>
-              <span className="r-name">
-                <span>{r.name}</span>
-                {r.generic_name && <span className="r-generic">{r.generic_name}</span>}
-              </span>
-              <span
-                className={`r-stock ${Number(r.total_quantity) === 0 ? 'qty-zero' : r.low_stock ? 'qty-low' : ''}`}
-              >
-                {t(lang, 'available')}: {fmt(r.total_quantity)}
-              </span>
-              <span className="r-price">
-                {fmt(Number(r.sale_price))} {t(lang, 'currency')}
-              </span>
-            </button>
-          ))}
+          {results.length > 0 && (
+            <div className="table-scroll excel-scroll">
+              <table className="excel-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>{t(lang, 'name')}</th>
+                    <th>{t(lang, 'available')}</th>
+                    {canManage && <th>{t(lang, 'purchasePrice')}</th>}
+                    <th>{t(lang, 'salePrice')}</th>
+                    <th>{t(lang, 'expiryDate')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.map((r, idx) => (
+                    <tr key={r.medicine_id} onClick={() => addToBill(r)} className="excel-row">
+                      <td>{idx + 1}</td>
+                      <td>
+                        {r.name}
+                        {r.generic_name && <div className="r-generic">{r.generic_name}</div>}
+                      </td>
+                      <td
+                        className={
+                          Number(r.total_quantity) === 0 ? 'qty-zero' : r.low_stock ? 'qty-low' : ''
+                        }
+                      >
+                        {fmt(r.total_quantity)}
+                      </td>
+                      {canManage && (
+                        <td className="r-cost">
+                          {Number(r.cost_price) > 0 ? fmt(Number(r.cost_price)) : '—'}
+                        </td>
+                      )}
+                      <td className="r-price">{fmt(Number(r.sale_price))}</td>
+                      <td>{r.nearest_expiry ? String(r.nearest_expiry).slice(0, 10) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         <div className="panel pos-bill" style={{ marginTop: 0 }}>
@@ -2988,27 +2988,40 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
             🧾 {t(lang, 'bill')}{' '}
             {bill.length > 0 && <span className="count-badge neutral">{totalItems}</span>}
           </h3>
-          {bill.length === 0 ? (
-            <p className="muted" style={{ fontSize: 15 }}>
-              {t(lang, 'billEmpty')}
-            </p>
-          ) : (
-            <div className="table-scroll bill-items">
-              <table>
+          <div className="table-scroll bill-items">
+              <table className="excel-table">
                 <thead>
                   <tr>
+                    <th>#</th>
                     <th>{t(lang, 'name')}</th>
                     <th>{t(lang, 'salePrice')}</th>
                     <th>{t(lang, 'qty')}</th>
+                    <th>{t(lang, 'disPercent')}</th>
                     <th>{t(lang, 'lineTotal')}</th>
                     <th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {bill.map((i) => (
+                  {bill.map((i, idx) => (
                     <tr key={i.medicine_id}>
+                      <td>{idx + 1}</td>
                       <td>{i.name}</td>
-                      <td>{fmt(i.unit_price)}</td>
+                      <td>
+                        <input
+                          className="qty-input price-input"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={i.unit_price}
+                          onChange={(e) => setPrice(i.medicine_id, e.target.value)}
+                          aria-label={t(lang, 'salePrice')}
+                        />
+                        {Number(i.unit_price) !== i.original_price && (
+                          <div className="muted" style={{ fontSize: 11 }}>
+                            <s>{fmt(i.original_price)}</s>
+                          </div>
+                        )}
+                      </td>
                       <td>
                         <div className="qty-stepper">
                           <button type="button" onClick={() => setQty(i.medicine_id, i.quantity - 1)}>
@@ -3027,7 +3040,19 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
                           </button>
                         </div>
                       </td>
-                      <td>{fmt(i.unit_price * i.quantity)}</td>
+                      <td>
+                        <input
+                          className="qty-input dis-input"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={i.discount_percent}
+                          onChange={(e) => setDisPercent(i.medicine_id, e.target.value)}
+                          aria-label={t(lang, 'disPercent')}
+                        />
+                      </td>
+                      <td>{fmt(effectivePrice(i) * i.quantity)}</td>
                       <td>
                         <button className="btn-remove" onClick={() => removeItem(i.medicine_id)}>
                           ✕
@@ -3035,10 +3060,21 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
                       </td>
                     </tr>
                   ))}
+                  {bill.length === 0 &&
+                    [1, 2, 3, 4, 5].map((n) => (
+                      <tr key={n} className="excel-empty-row">
+                        <td>{n}</td>
+                        <td>{n === 1 ? t(lang, 'billEmpty') : ''}</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>
-          )}
 
           <div style={{ marginTop: 14 }}>
             <div className="field">
@@ -3227,18 +3263,9 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
                         <button className="btn-secondary" onClick={() => printSale(s.id)}>
                           🧾 {t(lang, 'printReceipt')}
                         </button>
-                        {canManage ? (
-                          !fullyReturned &&
-                          !isVoided && (
-                            <button className="btn-secondary" onClick={() => openReturn(s.id)}>
-                              ↩️ {t(lang, 'returnSale')}
-                            </button>
-                          )
-                        ) : (
-                          <button className="btn-secondary" onClick={() => openReturn(s.id)}>
-                            👁️ {t(lang, 'viewBtn')}
-                          </button>
-                        )}
+                        <button className="btn-secondary" onClick={() => openReturn(s.id)}>
+                          👁️ {t(lang, 'viewBtn')}
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -3253,7 +3280,7 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
       {detail && (
         <div className="panel">
           <h3>
-            ↩️ {t(lang, 'billDetails')} — {detail.invoice_no}
+            🧾 {t(lang, 'billDetails')} — {detail.invoice_no}
             <span className="muted" style={{ fontSize: 14 }}>
               {' '}
               · {detail.customer_name || t(lang, 'walkIn')} · {t(lang, 'seller')}:{' '}
@@ -3268,8 +3295,6 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
                 <th>{t(lang, 'salePrice')}</th>
                 <th>{t(lang, 'soldQty')}</th>
                 <th>{t(lang, 'returnedQty')}</th>
-                {canManage && <th>{t(lang, 'returnQty')}</th>}
-                {canManage && <th>{t(lang, 'lineTotal')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -3285,35 +3310,11 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
                     <td>{fmt(Number(it.unit_price))}</td>
                     <td>{fmt(it.quantity)}</td>
                     <td>{fmt(it.returned_quantity)}</td>
-                    {canManage && (
-                      <td>
-                        <input
-                          className="qty-input"
-                          type="number"
-                          min="0"
-                          max={left}
-                          step="1"
-                          value={retQtys[it.item_id] ?? ''}
-                          onChange={(e) =>
-                            setRetQtys((m) => ({ ...m, [it.item_id]: e.target.value }))
-                          }
-                        />
-                      </td>
-                    )}
-                    {canManage && <td>{fmt(rq * Number(it.unit_price) * refundFactor)}</td>}
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          {canManage && (
-            <div className="total-row grand">
-              <span>{t(lang, 'refundTotal')}</span>
-              <span>
-                {fmt(refundPreview)} {t(lang, 'currency')}
-              </span>
-            </div>
-          )}
 
           <div className="total-row">
             <span>{t(lang, 'paidTotal')}</span>
@@ -3364,11 +3365,6 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
           {retError && <div className="error-box">{retError}</div>}
           {retMsg && <div className="success-box">{retMsg}</div>}
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {canManage && (
-              <button className="btn-save" onClick={submitReturn} disabled={retBusy}>
-                {retBusy ? t(lang, 'loading') : t(lang, 'doReturn')}
-              </button>
-            )}
             <button className="btn-secondary" onClick={() => setReceipt(detail)} disabled={retBusy}>
               🧾 {t(lang, 'printReceipt')}
             </button>
@@ -3451,8 +3447,8 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
                     <td className="num">{fmt(it.quantity)}</td>
                     <td className="num">0</td>
                     <td>{it.medicine_name}</td>
-                    <td className="num">{fmt(Number(it.unit_price))}</td>
-                    <td className="num">0.00</td>
+                    <td className="num">{fmt(Number(it.list_price ?? it.unit_price))}</td>
+                    <td className="num">{Number(it.discount_percent || 0).toFixed(2)}</td>
                     <td className="num">{fmt(it.quantity * Number(it.unit_price))}</td>
                   </tr>
                 ))}
@@ -3521,6 +3517,489 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
           </div>,
           document.body
         )}
+    </>
+  );
+}
+
+function SalesReturnPage({ lang }: { lang: Lang }) {
+  const [rows, setRows] = useState<SaleRow[]>([]);
+  const [query, setQuery] = useState('');
+  const [detail, setDetail] = useState<SaleDetail | null>(null);
+  const [retQtys, setRetQtys] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+    const data = await api.get(`/sales${qs}`);
+    setRows(data.sales as SaleRow[]);
+  };
+  useEffect(() => {
+    load().catch((err) => setError(err instanceof Error ? err.message : 'Error'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
+  const open = async (id: string) => {
+    setError('');
+    setMsg('');
+    setRetQtys({});
+    try {
+      const data = await api.get(`/sales/${id}`);
+      setDetail(data.sale as SaleDetail);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error');
+    }
+  };
+
+  const submit = async () => {
+    if (!detail) return;
+    const items = detail.items
+      .map((it) => ({ item_id: it.item_id, quantity: Number(retQtys[it.item_id]) || 0 }))
+      .filter((x) => x.quantity > 0);
+    if (items.length === 0) {
+      setError(t(lang, 'nothingToReturn'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const prev = Number(detail.refunded_total || 0);
+      await api.post(`/sales/${detail.id}/return`, { items });
+      const fresh = await api.get(`/sales/${detail.id}`);
+      setDetail(fresh.sale as SaleDetail);
+      setRetQtys({});
+      const refunded = Math.max(0, Number((fresh.sale as SaleDetail).refunded_total || 0) - prev);
+      setMsg(`${t(lang, 'returnDone')} — ${fmt(refunded)} ${t(lang, 'currency')}`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error');
+    }
+    setBusy(false);
+  };
+
+  return (
+    <>
+      <div className="dash-head">
+        <h2>↩️ {t(lang, 'salesReturn')}</h2>
+      </div>
+      <div className="panel">
+        <input
+          className="search-input"
+          placeholder={t(lang, 'searchBillsPh')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {error && <div className="error-box">{error}</div>}
+        {msg && <div className="success-box">{msg}</div>}
+        <div className="table-scroll excel-scroll">
+          <table className="excel-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t(lang, 'invoiceNo')}</th>
+                <th>{t(lang, 'dateLabel')}</th>
+                <th>{t(lang, 'customer')}</th>
+                <th>{t(lang, 'medicines')}</th>
+                <th>{t(lang, 'netTotal')}</th>
+                <th>{t(lang, 'returnedQty')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, idx) => (
+                <tr key={r.id} className="excel-row" onClick={() => open(r.id)}>
+                  <td>{idx + 1}</td>
+                  <td>{r.invoice_no}</td>
+                  <td>{String(r.sale_date).slice(0, 10)}</td>
+                  <td>{r.customer_name || t(lang, 'walkIn')}</td>
+                  <td>{r.medicines_list || '—'}</td>
+                  <td>{fmt(Number(r.net_total))}</td>
+                  <td>{fmt(Number(r.items_returned || 0))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {detail && (
+        <div className="panel">
+          <h3>
+            {t(lang, 'salesReturn')}: {detail.invoice_no} · {detail.customer_name || t(lang, 'walkIn')}
+          </h3>
+          <div className="table-scroll">
+            <table className="excel-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>{t(lang, 'name')}</th>
+                  <th>{t(lang, 'batch')}</th>
+                  <th>{t(lang, 'expiryDate')}</th>
+                  <th>{t(lang, 'soldQty')}</th>
+                  <th>{t(lang, 'returnedQty')}</th>
+                  <th>{t(lang, 'qty')}</th>
+                  <th>{t(lang, 'salePrice')}</th>
+                  <th>{t(lang, 'returnQty')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.items.map((it, idx) => {
+                  const remaining = it.quantity - it.returned_quantity;
+                  return (
+                    <tr key={it.item_id}>
+                      <td>{idx + 1}</td>
+                      <td>{it.medicine_name}</td>
+                      <td>{it.batch_no}</td>
+                      <td>{String(it.expiry_date).slice(0, 10)}</td>
+                      <td>{fmt(it.quantity)}</td>
+                      <td>{fmt(it.returned_quantity)}</td>
+                      <td><strong>{fmt(remaining)}</strong></td>
+                      <td>{fmt(Number(it.unit_price))}</td>
+                      <td>
+                        {remaining > 0 ? (
+                          <input
+                            className="cell-input"
+                            style={{ width: 64 }}
+                            type="number"
+                            min={0}
+                            max={remaining}
+                            value={retQtys[it.item_id] || ''}
+                            onChange={(e) =>
+                              setRetQtys((s) => ({ ...s, [it.item_id]: e.target.value }))
+                            }
+                          />
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <button className="btn-save" style={{ marginTop: 12 }} onClick={submit} disabled={busy}>
+            ↩️ {t(lang, 'salesReturn')}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PurchaseReturnPage({ lang }: { lang: Lang }) {
+  const [rows, setRows] = useState<PurchaseRow[]>([]);
+  const [query, setQuery] = useState('');
+  const [detail, setDetail] = useState<PurchaseDetail | null>(null);
+  const [retQtys, setRetQtys] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+    const data = await api.get(`/purchases${qs}`);
+    setRows(data.purchases as PurchaseRow[]);
+  };
+  useEffect(() => {
+    load().catch((err) => setError(err instanceof Error ? err.message : 'Error'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
+  const open = async (id: string) => {
+    setError('');
+    setMsg('');
+    setRetQtys({});
+    try {
+      const data = await api.get(`/purchases/${id}`);
+      setDetail(data.purchase as PurchaseDetail);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error');
+    }
+  };
+
+  const submit = async () => {
+    if (!detail) return;
+    const items = detail.items
+      .map((it) => ({ purchase_item_id: it.id, quantity: Number(retQtys[it.id] || 0) }))
+      .filter((x) => x.quantity > 0);
+    if (items.length === 0) {
+      setError(t(lang, 'returnQty'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const data = await api.post(`/purchases/${detail.id}/return`, { items });
+      setRetQtys({});
+      await Promise.all([open(detail.id), load()]);
+      setMsg(`✅ ${t(lang, 'returnDone')} — ${fmt(Number(data.returned_total))} ${t(lang, 'currency')}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error');
+    }
+    setBusy(false);
+  };
+
+  return (
+    <>
+      <div className="dash-head">
+        <h2>↩️ {t(lang, 'purchaseReturn')}</h2>
+      </div>
+      <div className="panel">
+        <input
+          className="search-input"
+          placeholder={t(lang, 'searchPurchase')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {error && <div className="error-box">{error}</div>}
+        {msg && <div className="success-box">{msg}</div>}
+        <div className="table-scroll excel-scroll">
+          <table className="excel-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t(lang, 'invoiceNo')}</th>
+                <th>{t(lang, 'dateLabel')}</th>
+                <th>{t(lang, 'supplier')}</th>
+                <th>{t(lang, 'medicines')}</th>
+                <th>{t(lang, 'lineTotal')}</th>
+                <th>{t(lang, 'returnedQty')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, idx) => (
+                <tr key={r.id} className="excel-row" onClick={() => open(r.id)}>
+                  <td>{idx + 1}</td>
+                  <td>{r.invoice_no || '—'}</td>
+                  <td>{String(r.purchase_date).slice(0, 10)}</td>
+                  <td>{r.supplier_name || '—'}</td>
+                  <td>{r.medicines_list || '—'}</td>
+                  <td>{fmt(Number(r.total_amount) - Number(r.returned_total || 0))}</td>
+                  <td>{fmt(Number(r.returned_total || 0))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {detail && (
+        <div className="panel">
+          <h3>
+            {t(lang, 'purchaseReturn')}: {detail.invoice_no || '—'} · {detail.supplier_name || '—'}
+          </h3>
+          <div className="table-scroll">
+            <table className="excel-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>{t(lang, 'name')}</th>
+                  <th>{t(lang, 'batch')}</th>
+                  <th>{t(lang, 'expiryDate')}</th>
+                  <th>{t(lang, 'boughtQty')}</th>
+                  <th>{t(lang, 'returnedQty')}</th>
+                  <th>{t(lang, 'quantity')}</th>
+                  <th>{t(lang, 'purchasePrice')}</th>
+                  <th>{t(lang, 'returnQty')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.items.map((it, idx) => {
+                  const remaining = Number(it.quantity) - Number(it.returned_quantity);
+                  return (
+                    <tr key={it.id}>
+                      <td>{idx + 1}</td>
+                      <td>{it.medicine_name}</td>
+                      <td>{it.batch_no}</td>
+                      <td>{String(it.expiry_date).slice(0, 10)}</td>
+                      <td>{fmt(Number(it.quantity))}</td>
+                      <td>{fmt(Number(it.returned_quantity))}</td>
+                      <td><strong>{fmt(remaining)}</strong></td>
+                      <td>{fmt(Number(it.purchase_price))}</td>
+                      <td>
+                        {remaining > 0 ? (
+                          <input
+                            className="cell-input"
+                            style={{ width: 64 }}
+                            type="number"
+                            min={0}
+                            max={remaining}
+                            value={retQtys[it.id] || ''}
+                            onChange={(e) => setRetQtys((s) => ({ ...s, [it.id]: e.target.value }))}
+                          />
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <button className="btn-save" style={{ marginTop: 12 }} onClick={submit} disabled={busy}>
+            ↩️ {t(lang, 'returnToSupplier')}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function AddStockPage({ lang }: { lang: Lang }) {
+  const [meds, setMeds] = useState<MedOption[]>([]);
+  const [rows, setRows] = useState<PurchaseItemDraft[]>([
+    { medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '', sale_price: '' },
+  ]);
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api
+      .get('/medicines')
+      .then((data) => setMeds(data.medicines as MedOption[]))
+      .catch((err) => setError(err instanceof Error ? err.message : 'Error'));
+  }, []);
+
+  const setRow = (idx: number, key: keyof PurchaseItemDraft, value: string) =>
+    setRows((rs) =>
+      rs.map((r, i) => {
+        if (i !== idx) return r;
+        const next = { ...r, [key]: value };
+        if (key === 'medicine_id') {
+          const m = meds.find((x) => x.id === value);
+          next.sale_price = m ? String(m.sale_price ?? '') : '';
+        }
+        return next;
+      })
+    );
+
+  const submit = async () => {
+    const items = rows.filter((r) => r.medicine_id);
+    if (items.length === 0) {
+      setError(t(lang, 'searchMedicine'));
+      return;
+    }
+    for (const r of items) {
+      const pp = Number(r.purchase_price) || 0;
+      const sp = r.sale_price !== '' ? Number(r.sale_price) : Number(meds.find((m) => m.id === r.medicine_id)?.sale_price) || 0;
+      if (sp < pp) {
+        const name = meds.find((m) => m.id === r.medicine_id)?.name || '';
+        setError(`${t(lang, 'saleBelowCost')}: ${name} — ${fmt(sp)} < ${fmt(pp)}`);
+        return;
+      }
+    }
+    setBusy(true);
+    setError('');
+    setMsg('');
+    try {
+      const total = items.reduce((sum, r) => sum + (Number(r.quantity) || 0) * (Number(r.purchase_price) || 0), 0);
+      const data = await api.post('/purchases', {
+        invoice_no: `ADD-${Date.now()}`,
+        paid_amount: total,
+        notes: 'Add Stock',
+        items: items.map((r) => ({
+          medicine_id: r.medicine_id,
+          batch_no: r.batch_no.trim(),
+          expiry_date: r.expiry_date,
+          quantity: Number(r.quantity),
+          purchase_price: r.purchase_price === '' ? 0 : Number(r.purchase_price),
+          sale_price: r.sale_price === '' ? null : Number(r.sale_price),
+        })),
+      });
+      setMsg(
+        data.purchase.approval_status === 'pending'
+          ? t(lang, 'sentForApproval')
+          : `✅ ${t(lang, 'addStock')} — ${fmt(Number(data.purchase.total_amount))} ${t(lang, 'currency')}`
+      );
+      setRows([{ medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '', sale_price: '' }]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error');
+    }
+    setBusy(false);
+  };
+
+  return (
+    <>
+      <div className="dash-head">
+        <h2>➕ {t(lang, 'addStock')}</h2>
+      </div>
+      <div className="panel">
+        {error && <div className="error-box">{error}</div>}
+        {msg && <div className="success-box">{msg}</div>}
+        <div className="table-scroll">
+          <table className="excel-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t(lang, 'medicines')}</th>
+                <th>{t(lang, 'batch')}</th>
+                <th>{t(lang, 'expiryDate')}</th>
+                <th>{t(lang, 'quantity')}</th>
+                <th>{t(lang, 'purchasePrice')}</th>
+                <th>{t(lang, 'salePrice')}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, idx) => (
+                <tr key={idx}>
+                  <td>{idx + 1}</td>
+                  <td>
+                    <select
+                      className="cell-input"
+                      value={r.medicine_id}
+                      onChange={(e) => setRow(idx, 'medicine_id', e.target.value)}
+                    >
+                      <option value="">—</option>
+                      {meds.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input className="cell-input" style={{ width: 80 }} value={r.batch_no} onChange={(e) => setRow(idx, 'batch_no', e.target.value)} />
+                  </td>
+                  <td>
+                    <input className="cell-input" type="date" value={r.expiry_date} onChange={(e) => setRow(idx, 'expiry_date', e.target.value)} />
+                  </td>
+                  <td>
+                    <input className="cell-input" style={{ width: 64 }} type="number" min={1} value={r.quantity} onChange={(e) => setRow(idx, 'quantity', e.target.value)} />
+                  </td>
+                  <td>
+                    <input className="cell-input" style={{ width: 80 }} type="number" min={0} step="0.01" value={r.purchase_price} onChange={(e) => setRow(idx, 'purchase_price', e.target.value)} />
+                  </td>
+                  <td>
+                    <input className="cell-input" style={{ width: 80 }} type="number" min={0} step="0.01" value={r.sale_price} onChange={(e) => setRow(idx, 'sale_price', e.target.value)} />
+                  </td>
+                  <td>
+                    {rows.length > 1 && (
+                      <button className="btn-danger" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}>
+                        ✕
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+          <button
+            className="btn"
+            onClick={() =>
+              setRows((rs) => [...rs, { medicine_id: '', batch_no: '', expiry_date: '', quantity: '1', purchase_price: '', sale_price: '' }])
+            }
+          >
+            ➕ {t(lang, 'addItem')}
+          </button>
+          <button className="btn-save" onClick={submit} disabled={busy}>
+            💾 {t(lang, 'addStock')}
+          </button>
+        </div>
+      </div>
     </>
   );
 }
@@ -4330,29 +4809,6 @@ function PurchasesPage({ lang }: { lang: Lang }) {
     }
   };
 
-  const submitReturn = async () => {
-    if (!detail) return;
-    setRetError('');
-    setRetMsg('');
-    const items = detail.items
-      .map((it) => ({ purchase_item_id: it.id, quantity: Number(retQtys[it.id] || 0) }))
-      .filter((x) => x.quantity > 0);
-    if (items.length === 0) {
-      setRetError(t(lang, 'returnQty'));
-      return;
-    }
-    setRetBusy(true);
-    try {
-      const data = await api.post(`/purchases/${detail.id}/return`, { items });
-      setRetMsg(
-        `✅ ${t(lang, 'returnDone')} — ${fmt(Number(data.returned_total))} ${t(lang, 'currency')}`
-      );
-      await Promise.all([openDetail(detail.id), loadPurchases()]);
-    } catch (err) {
-      setRetError(err instanceof Error ? err.message : 'Error');
-    }
-    setRetBusy(false);
-  };
 
   const setRow = (idx: number, key: keyof PurchaseItemDraft, value: string) =>
     setRows((rs) =>
@@ -4951,7 +5407,6 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                 <th>{t(lang, 'quantity')}</th>
                 <th>{t(lang, 'returnedQty')}</th>
                 <th>{t(lang, 'remaining')}</th>
-                <th>{t(lang, 'returnQty')}</th>
                 <th>{t(lang, 'purchasePrice')}</th>
                 <th>{t(lang, 'lineTotal')}</th>
               </tr>
@@ -4967,21 +5422,6 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                     <td>{it.quantity}</td>
                     <td>{Number(it.returned_quantity) || '—'}</td>
                     <td>{maxRet}</td>
-                    <td>
-                      {maxRet > 0 ? (
-                        <input
-                          className="cell-input"
-                          style={{ width: 64 }}
-                          type="number"
-                          min={0}
-                          max={maxRet}
-                          value={retQtys[it.id] || ''}
-                          onChange={(e) => setRetQtys((s) => ({ ...s, [it.id]: e.target.value }))}
-                        />
-                      ) : (
-                        '—'
-                      )}
-                    </td>
                     <td>{fmt(Number(it.purchase_price))}</td>
                     <td>{fmt(Number(it.quantity) * Number(it.purchase_price))}</td>
                   </tr>
@@ -4991,9 +5431,6 @@ function PurchasesPage({ lang }: { lang: Lang }) {
           </table>
           {retError && <div className="error-box">{retError}</div>}
           {retMsg && <div className="success-box">{retMsg}</div>}
-          <button className="btn primary" onClick={submitReturn} disabled={retBusy}>
-            ↩️ {t(lang, 'returnToSupplier')}
-          </button>
         </div>
       )}
     </>

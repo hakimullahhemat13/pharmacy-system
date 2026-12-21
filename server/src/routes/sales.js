@@ -18,9 +18,10 @@ const router = express.Router();
 
 // POST /api/sales
 // Body: { customer_id?, discount?, items: [ { medicine_id, quantity, unit_price? } ] }
-// The price is always the medicine's sale_price — a client-supplied
-// unit_price is accepted but never used (no per-item price override;
-// discount is whole-bill only).
+// The price starts as the medicine's sale_price, but the seller may
+// change it on this bill only (e.g. Paracetamol normally 20, sold to a
+// friend or family member for 15) via unit_price. The medicine's stored
+// sale_price is never changed by a sale.
 router.post('/', authRequired, async (req, res) => {
   const body = req.body || {};
   const items = Array.isArray(body.items) ? body.items : [];
@@ -40,6 +41,12 @@ router.post('/', authRequired, async (req, res) => {
       const p = Number(it.unit_price);
       if (!Number.isFinite(p) || p < 0) {
         return res.status(400).json({ status: 'error', message: `${label}: unit_price must be a number, 0 or more` });
+      }
+    }
+    if (it.discount_percent !== undefined && it.discount_percent !== null) {
+      const d = Number(it.discount_percent);
+      if (!Number.isFinite(d) || d < 0 || d > 100) {
+        return res.status(400).json({ status: 'error', message: `${label}: discount_percent must be between 0 and 100` });
       }
     }
   }
@@ -109,6 +116,7 @@ router.post('/', authRequired, async (req, res) => {
     const allocations = [];
     let totalAmount = 0;
     let totalCost = 0;
+    let priceChanged = false;
     for (const it of items) {
       const medicineId = String(it.medicine_id);
       const qtyWanted = Number(it.quantity);
@@ -128,7 +136,17 @@ router.post('/', authRequired, async (req, res) => {
           message: `${med[0].name} is still waiting for approval and cannot be sold yet`,
         });
       }
-      const unitPrice = Number(med[0].sale_price);
+      const storedPrice = Number(med[0].sale_price);
+      const listPrice =
+        it.unit_price === undefined || it.unit_price === null
+          ? storedPrice
+          : round2(it.unit_price);
+      const discountPercent =
+        it.discount_percent === undefined || it.discount_percent === null
+          ? 0
+          : round2(it.discount_percent);
+      const unitPrice = round2(listPrice * (1 - discountPercent / 100));
+      if (unitPrice !== storedPrice) priceChanged = true;
 
       // Sellable batches only: in stock, in this branch, NOT expired. Earliest expiry first.
       const [batches] = await conn.query(
@@ -165,6 +183,8 @@ router.post('/', authRequired, async (req, res) => {
           expiry_date: b.expiry_date,
           quantity: take,
           unit_price: unitPrice,
+          list_price: listPrice,
+          discount_percent: discountPercent,
           cost_price: Number(b.purchase_price),
         });
         totalAmount += take * unitPrice;
@@ -181,19 +201,19 @@ router.post('/', authRequired, async (req, res) => {
       await conn.rollback();
       return res.status(400).json({ status: 'error', message: 'Discount cannot be more than the sale total' });
     }
-    // The discount must never push the bill below the cost of the medicines
-    // (v19). A sale with no discount is always allowed, even if the stored
-    // sale price is already below cost (old data) — the discount is the only
-    // thing this guard blocks.
-    if (discount > 0 && round2(totalAmount - discount) < totalCost) {
+    // Neither a discount (v19) nor a price changed on this bill may push
+    // the bill below the cost of the medicines. A sale at the stored
+    // prices with no discount is always allowed, even if a stored sale
+    // price is already below cost (old data).
+    if ((discount > 0 || priceChanged) && round2(totalAmount - discount) < totalCost) {
       await conn.rollback();
       const maxDiscount = round2(totalAmount - totalCost);
       const message =
         req.user.role === 'cashier'
-          ? 'Discount is too large — it would sell this bill below cost. Lower the discount.'
-          : maxDiscount >= 0
+          ? 'That price or discount is too low — it would sell this bill below cost. Raise the price or lower the discount.'
+          : maxDiscount >= 0 && discount > 0
             ? `Discount (${discount}) would sell below cost — the most this bill can be discounted is ${maxDiscount}`
-            : 'This bill is already below cost before any discount — fix the sale price first.';
+            : `That price would sell below cost — this bill must total at least ${totalCost}`;
       return res.status(400).json({ status: 'error', message });
     }
     const netTotal = round2(totalAmount - discount);
@@ -219,8 +239,8 @@ router.post('/', authRequired, async (req, res) => {
     );
     for (const a of allocations) {
       await conn.query(
-        'INSERT INTO sale_items (id, sale_id, medicine_id, batch_id, quantity, unit_price, cost_price) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [uuidv4(), saleId, a.medicine_id, a.batch_id, a.quantity, a.unit_price, a.cost_price]
+        'INSERT INTO sale_items (id, sale_id, medicine_id, batch_id, quantity, unit_price, list_price, discount_percent, cost_price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [uuidv4(), saleId, a.medicine_id, a.batch_id, a.quantity, a.unit_price, a.list_price, a.discount_percent, a.cost_price]
       );
       await conn.query(
         "INSERT INTO stock_transactions (id, branch_id, medicine_id, batch_id, type, quantity_change, reference_id, created_by) VALUES (?, ?, ?, ?, 'sale', ?, ?, ?)",
@@ -307,8 +327,11 @@ router.get('/', authRequired, async (req, res) => {
     }
     const q = String(req.query.q || '').trim();
     if (q) {
-      where.push('(s.invoice_no LIKE ? OR c.name LIKE ?)');
-      params.push(`%${q}%`, `%${q}%`);
+      where.push(`(s.invoice_no LIKE ? OR c.name LIKE ? OR EXISTS (
+        SELECT 1 FROM sale_items si JOIN medicines m ON m.id = si.medicine_id
+        WHERE si.sale_id = s.id AND (m.name LIKE ? OR m.generic_name LIKE ? OR m.barcode LIKE ?)
+      ))`);
+      params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
     }
     const from = String(req.query.from || '').trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
@@ -328,7 +351,10 @@ router.get('/', authRequired, async (req, res) => {
               COALESCE(si.items_sold, 0) AS items_sold,
               COALESCE(rt.items_returned, 0) AS items_returned,
               COALESCE(rt.refunded_total, 0) AS refunded_total,
-              COALESCE(pay.paid_sum, 0) AS payments_sum
+              COALESCE(pay.paid_sum, 0) AS payments_sum,
+              (SELECT GROUP_CONCAT(CONCAT(m.name, ' ×', si2.quantity) ORDER BY m.name SEPARATOR ', ')
+               FROM sale_items si2 JOIN medicines m ON m.id = si2.medicine_id
+               WHERE si2.sale_id = s.id) AS medicines_list
        FROM sales s
        LEFT JOIN customers c ON c.id = s.customer_id
        LEFT JOIN users u ON u.id = s.created_by
@@ -409,7 +435,7 @@ router.get('/:id', authRequired, async (req, res) => {
     }
     const [items] = await pool.query(
       `SELECT si.id AS item_id, si.medicine_id, m.name AS medicine_name, si.batch_id, b.batch_no,
-              b.expiry_date, si.quantity, si.unit_price, si.cost_price,
+              b.expiry_date, si.quantity, si.unit_price, si.list_price, si.discount_percent, si.cost_price,
               COALESCE(rt.returned, 0) AS returned_quantity
        FROM sale_items si
        JOIN medicines m ON m.id = si.medicine_id
