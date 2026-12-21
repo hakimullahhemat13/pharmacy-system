@@ -361,7 +361,7 @@ interface PurchRow {
   net: number;
 }
 
-type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'addStock' | 'purchases' | 'purchaseReturn' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp';
+type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'customerVoucher' | 'addStock' | 'purchases' | 'purchaseReturn' | 'companyVoucher' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp';
 
 const USER_KEY = 'pharmacy_user';
 const LANG_KEY = 'pharmacy_lang';
@@ -585,8 +585,8 @@ export default function App() {
     user.role === 'cashier'
       ? ['dashboard', 'sales', 'customers', 'settings', 'backup', 'whatsapp']
       : user.role === 'pharmacist'
-        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'addStock', 'purchases', 'purchaseReturn', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp']
-        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'addStock', 'purchases', 'purchaseReturn', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp'];
+        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp']
+        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp'];
   // Menu order: daily work first, then stock, buying, people, analysis,
   // and the system sections (backup, settings) last.
   const allMenu: { key: Page; label: string; icon: string }[] = [
@@ -594,23 +594,22 @@ export default function App() {
     { key: 'sales', label: t(lang, 'saleInvoice'), icon: '🧾' },
     { key: 'salesReturn', label: t(lang, 'salesReturn'), icon: '↩️' },
     { key: 'customers', label: t(lang, 'customers'), icon: '👥' },
+    { key: 'customerVoucher', label: t(lang, 'customerVoucher'), icon: '🧾' },
     { key: 'medicines', label: t(lang, 'medicines'), icon: '💊' },
     { key: 'expiry', label: t(lang, 'expiryDates'), icon: '📅' },
     { key: 'addStock', label: t(lang, 'addStock'), icon: '➕' },
     { key: 'purchases', label: t(lang, 'purchaseStock'), icon: '📦' },
     { key: 'purchaseReturn', label: t(lang, 'purchaseReturn'), icon: '↩️' },
+    { key: 'companyVoucher', label: t(lang, 'companyVoucher'), icon: '🧾' },
     { key: 'suppliers', label: t(lang, 'suppliers'), icon: '🚚' },
     { key: 'reports', label: t(lang, 'reports'), icon: '📊' },
     { key: 'whatsapp', label: t(lang, 'whatsapp'), icon: '📲' },
-    { key: 'approvals', label: t(lang, 'approvals'), icon: '🔔' },
     { key: 'backup', label: t(lang, 'backup'), icon: '💾' },
     { key: 'settings', label: t(lang, 'settings'), icon: '⚙️' },
   ];
   // The Approvals section is the Main Branch admin's alone — the menu
   // item appears only for that user (the server enforces the same rule).
-  const menu = allMenu.filter(
-    (m) => allowedPages.includes(m.key) && (m.key !== 'approvals' || approvalInfo?.isMainAdmin)
-  );
+  const menu = allMenu.filter((m) => allowedPages.includes(m.key));
   const visiblePage = allowedPages.includes(page) ? page : 'dashboard';
 
   return (
@@ -642,9 +641,6 @@ export default function App() {
             >
               <span className="nav-icon">{m.icon}</span>
               {m.label}
-              {m.key === 'approvals' && approvalInfo && approvalInfo.counts.total > 0 && (
-                <span className="menu-badge">{approvalInfo.counts.total}</span>
-              )}
             </button>
           ))}
           <div className="spacer" />
@@ -668,6 +664,18 @@ export default function App() {
             </div>
           </div>
           <div className="workspace-topbar-actions">
+            {approvalInfo?.isMainAdmin && (
+              <button
+                type="button"
+                className={`approvals-topbar${visiblePage === 'approvals' ? ' active' : ''}`}
+                onClick={() => setPage('approvals')}
+              >
+                🔔 {t(lang, 'approvals')}
+                {approvalInfo.counts.total > 0 && (
+                  <span className="menu-badge">{approvalInfo.counts.total}</span>
+                )}
+              </button>
+            )}
             <div className="workspace-date"><span aria-hidden="true">📅</span>{todayStr()}</div>
             <button
               type="button"
@@ -700,9 +708,11 @@ export default function App() {
         {visiblePage === 'reports' && <ReportsPage lang={lang} role={user.role} isMainAdmin={approvalInfo?.isMainAdmin ?? false} />}
         {visiblePage === 'whatsapp' && <WhatsAppPage lang={lang} isMainAdmin={approvalInfo?.isMainAdmin ?? false} />}
         {visiblePage === 'customers' && <CustomersPage lang={lang} role={user.role} />}
+        {visiblePage === 'customerVoucher' && <CustomerVoucherPage lang={lang} />}
+        {visiblePage === 'companyVoucher' && <CompanyVoucherPage lang={lang} />}
         {visiblePage === 'backup' && <BackupPage lang={lang} isAdmin={user.role === 'admin'} onLogout={logout} />}
         {visiblePage === 'settings' && <SettingsPage lang={lang} user={user} setLang={setLang} isMainAdmin={approvalInfo?.isMainAdmin ?? false} />}
-        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && (
+        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'customerVoucher' && page !== 'companyVoucher' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && (
           <>
             <h2>{menu.find((m) => m.key === page)?.label}</h2>
             <div className="panel">
@@ -3343,22 +3353,6 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
             </div>
           ))}
 
-          {canManage && detailDue > 0 && !detail.voided_at && (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
-              <input
-                className="discount-input"
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder={t(lang, 'paidAmount')}
-                value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
-              />
-              <button className="btn-secondary" onClick={submitPayment} disabled={retBusy}>
-                💵 {t(lang, 'recordPayment')}
-              </button>
-            </div>
-          )}
           {payError && <div className="error-box">{payError}</div>}
           {payMsg && <div className="success-box">{payMsg}</div>}
 
@@ -4004,6 +3998,306 @@ function AddStockPage({ lang }: { lang: Lang }) {
   );
 }
 
+function CustomerVoucherPage({ lang }: { lang: Lang }) {
+  const [rows, setRows] = useState<Customer[]>([]);
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<Customer | null>(null);
+  const [sales, setSales] = useState<CustomerHistorySale[]>([]);
+  const [paySaleId, setPaySaleId] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const data = await api.get('/customers');
+    setRows(data.customers as Customer[]);
+  };
+  useEffect(() => {
+    load().catch((err) => setError(err instanceof Error ? err.message : 'Error'));
+  }, []);
+
+  const open = async (c: Customer) => {
+    setError('');
+    setMsg('');
+    setPaySaleId('');
+    setSelected(c);
+    try {
+      const data = await api.get(`/customers/${c.id}/history`);
+      setSales(data.sales as CustomerHistorySale[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error');
+    }
+  };
+
+  const submit = async () => {
+    if (!selected || !paySaleId) return;
+    const amount = Number(payAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError(t(lang, 'paidAmount'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await api.post(`/sales/${paySaleId}/payment`, { amount });
+      setMsg(`✅ ${t(lang, 'paymentRecorded')} — ${fmt(amount)} ${t(lang, 'currency')}`);
+      setPayAmount('');
+      setPaySaleId('');
+      await load();
+      const data = await api.get(`/customers/${selected.id}/history`);
+      setSales(data.sales as CustomerHistorySale[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error');
+    }
+    setBusy(false);
+  };
+
+  const shown = rows.filter(
+    (r) => !query.trim() || r.name.toLowerCase().includes(query.trim().toLowerCase()) || (r.phone || '').includes(query.trim())
+  );
+
+  return (
+    <>
+      <div className="dash-head">
+        <h2>🧾 {t(lang, 'customerVoucher')}</h2>
+      </div>
+      <div className="panel">
+        <input className="search-input" placeholder={t(lang, 'search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        {error && <div className="error-box">{error}</div>}
+        {msg && <div className="success-box">{msg}</div>}
+        <div className="table-scroll excel-scroll">
+          <table className="excel-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t(lang, 'customer')}</th>
+                <th>{t(lang, 'phone')}</th>
+                <th>{t(lang, 'due')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r, idx) => (
+                <tr key={r.id} className="excel-row" onClick={() => open(r)}>
+                  <td>{idx + 1}</td>
+                  <td>{r.name}</td>
+                  <td>{r.phone || '—'}</td>
+                  <td>{fmt(Number(r.due_total || 0))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {selected && (
+        <div className="panel">
+          <h3>
+            {t(lang, 'customerVoucher')}: {selected.name}
+          </h3>
+          <div className="table-scroll">
+            <table className="excel-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>{t(lang, 'invoiceNo')}</th>
+                  <th>{t(lang, 'dateLabel')}</th>
+                  <th>{t(lang, 'netTotal')}</th>
+                  <th>{t(lang, 'paidAmount')}</th>
+                  <th>{t(lang, 'due')}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {sales.map((s, idx) => {
+                  const due = Number(s.due_amount || 0);
+                  return (
+                    <tr key={s.id}>
+                      <td>{idx + 1}</td>
+                      <td>{s.invoice_no}</td>
+                      <td>{String(s.sale_date).slice(0, 10)}</td>
+                      <td>{fmt(Number(s.net_total))}</td>
+                      <td>{fmt(Number(s.paid_total || 0))}</td>
+                      <td>{due > 0 ? <span className="badge warning">{fmt(due)}</span> : '—'}</td>
+                      <td>
+                        {due > 0 && !s.voided && (
+                          <button
+                            className="btn-secondary"
+                            onClick={() => {
+                              setPaySaleId(s.id);
+                              setPayAmount(String(due));
+                            }}
+                          >
+                            💵 {t(lang, 'recordPayment')}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {paySaleId && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+              <input
+                className="cell-input"
+                style={{ width: 160 }}
+                type="number"
+                min="0"
+                step="0.01"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                placeholder={t(lang, 'paidAmount')}
+              />
+              <button className="btn-save" onClick={submit} disabled={busy}>
+                💵 {t(lang, 'recordPayment')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function CompanyVoucherPage({ lang }: { lang: Lang }) {
+  const [rows, setRows] = useState<SupplierRow[]>([]);
+  const [query, setQuery] = useState('');
+  const [detail, setDetail] = useState<SupplierDetail | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const data = await api.get('/suppliers');
+    setRows(data.suppliers as SupplierRow[]);
+  };
+  useEffect(() => {
+    load().catch((err) => setError(err instanceof Error ? err.message : 'Error'));
+  }, []);
+
+  const open = async (id: string) => {
+    setError('');
+    setMsg('');
+    setPayAmount('');
+    try {
+      const data = await api.get(`/suppliers/${id}`);
+      setDetail(data.supplier as SupplierDetail);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error');
+    }
+  };
+
+  const submit = async () => {
+    if (!detail) return;
+    const amount = Number(payAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError(t(lang, 'paidAmount'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await api.post(`/suppliers/${detail.id}/payment`, { amount });
+      setPayAmount('');
+      await load();
+      const data = await api.get(`/suppliers/${detail.id}`);
+      setDetail(data.supplier as SupplierDetail);
+      setMsg(`✅ ${t(lang, 'paymentRecorded')} — ${fmt(amount)} ${t(lang, 'currency')}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error');
+    }
+    setBusy(false);
+  };
+
+  const shown = rows.filter(
+    (r) => !query.trim() || r.name.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  return (
+    <>
+      <div className="dash-head">
+        <h2>🧾 {t(lang, 'companyVoucher')}</h2>
+      </div>
+      <div className="panel">
+        <input className="search-input" placeholder={t(lang, 'searchSupplier')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        {error && <div className="error-box">{error}</div>}
+        {msg && <div className="success-box">{msg}</div>}
+        <div className="table-scroll excel-scroll">
+          <table className="excel-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t(lang, 'supplier')}</th>
+                <th>{t(lang, 'phone')}</th>
+                <th>{t(lang, 'due')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r, idx) => (
+                <tr key={r.id} className="excel-row" onClick={() => open(r.id)}>
+                  <td>{idx + 1}</td>
+                  <td>{r.name}</td>
+                  <td>{r.phone || '—'}</td>
+                  <td>{fmt(Number(r.due_total || 0))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {detail && (
+        <div className="panel">
+          <h3>
+            {t(lang, 'companyVoucher')}: {detail.name} · {t(lang, 'due')}: {fmt(Number(detail.due_total))} {t(lang, 'currency')}
+          </h3>
+          {Number(detail.due_total) !== 0 && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input
+                className="cell-input"
+                style={{ width: 160 }}
+                type="number"
+                min="0"
+                step="0.01"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                placeholder={t(lang, 'paidAmount')}
+              />
+              <button className="btn-save" onClick={submit} disabled={busy}>
+                💵 {Number(detail.due_total) < 0 ? t(lang, 'recordRefundReceived') : t(lang, 'recordPayment')}
+              </button>
+            </div>
+          )}
+          {detail.payments.length > 0 && (
+            <>
+              <h4>{t(lang, 'paymentsHistory')}</h4>
+              <table className="excel-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>{t(lang, 'dateLabel')}</th>
+                    <th>{t(lang, 'paidAmount')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.payments.map((p, idx) => (
+                    <tr key={p.id}>
+                      <td>{idx + 1}</td>
+                      <td>{String(p.created_at).slice(0, 10)}</td>
+                      <td>{fmt(Number(p.amount))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 function SuppliersPage({ lang }: { lang: Lang }) {
   const [list, setList] = useState<SupplierRow[]>([]);
   const [query, setQuery] = useState('');
@@ -4444,30 +4738,6 @@ function SuppliersPage({ lang }: { lang: Lang }) {
             {editMsg && <span style={{ marginInlineStart: 10 }}>{editMsg}</span>}
           </form>
 
-          {Number(detail.due_total) !== 0 && (
-            <form
-              onSubmit={recordPayment}
-              style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: 14 }}
-            >
-              <div className="field" style={{ maxWidth: 220 }}>
-                <label>
-                  {Number(detail.due_total) < 0 ? t(lang, 'recordRefundReceived') : t(lang, 'paidAmount')}
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                />
-              </div>
-              <button className="btn-save" type="submit">
-                {Number(detail.due_total) < 0 ? t(lang, 'recordRefundReceived') : t(lang, 'recordPayment')}
-              </button>
-              {payMsg && <span style={{ marginInlineStart: 4 }}>{payMsg}</span>}
-              {payError && <span style={{ marginInlineStart: 4 }}>{payError}</span>}
-            </form>
-          )}
 
           {detail.payments.length > 0 && (
             <>
@@ -7847,66 +8117,13 @@ function CustomersPage({ lang, role }: { lang: Lang; role: string }) {
                               '—'
                             )}
                           </td>
-                          <td>
-                            {canManage && due > 0 && !s.voided && (
-                              <button
-                                className="btn-secondary"
-                                onClick={() => {
-                                  setPaySaleId(s.id);
-                                  setPayAmount(String(due));
-                                  setPayError('');
-                                  setPayMsg('');
-                                }}
-                              >
-                                {t(lang, 'recordPayment')}
-                              </button>
-                            )}
-                          </td>
+                          <td></td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
                 </div>
-                {canManage && paySaleId && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      gap: 8,
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      marginTop: 12,
-                    }}
-                  >
-                    <span style={{ fontWeight: 600 }}>
-                      {history.sales.find((s) => s.id === paySaleId)?.invoice_no} —{' '}
-                      {t(lang, 'due')}: {fmt(Number(history.sales.find((s) => s.id === paySaleId)?.due_amount || 0))}{' '}
-                      {t(lang, 'currency')}
-                    </span>
-                    <input
-                      className="cell-input"
-                      style={{ width: 140 }}
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={payAmount}
-                      onChange={(e) => setPayAmount(e.target.value)}
-                      placeholder={t(lang, 'paidAmount')}
-                    />
-                    <button className="btn-save" onClick={submitPayment} disabled={payBusy}>
-                      {payBusy ? t(lang, 'loading') : t(lang, 'recordPayment')}
-                    </button>
-                    <button
-                      className="btn-secondary"
-                      onClick={() => {
-                        setPaySaleId('');
-                        setPayError('');
-                      }}
-                    >
-                      {t(lang, 'cancel')}
-                    </button>
-                  </div>
-                )}
               </>
             )}
           </>

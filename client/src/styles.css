@@ -1373,3 +1373,7 @@ input, select, textarea, .search-input { min-height: 36px; border-radius: 9px; }
 .pos-bill .excel-table th, .pos-bill .excel-table td { padding: 5px 6px; }
 
 .pos-bill .dis-input { width: 54px; text-align: center; padding: 4px 6px; font-size: 13px; }
+
+.approvals-topbar { display:inline-flex; align-items:center; gap:8px; height:40px; padding:0 14px; border:1px solid var(--mc-border); border-radius:12px; background:#f8fafb; color:inherit; font:inherit; font-weight:600; cursor:pointer; }
+.approvals-topbar:hover, .approvals-topbar.active { border-color:#b7d6d1; background:#edf8f5; }
+html[data-theme="dark"] .approvals-topbar { background:#16262f; }
