@@ -548,7 +548,7 @@ router.post('/:id/return', authRequired, requireRole('admin', 'pharmacist'), asy
     await conn.beginTransaction();
 
     const [sale] = await conn.query(
-      'SELECT id, invoice_no, sale_date, total_amount, net_total, voided_at FROM sales WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1 FOR UPDATE',
+      'SELECT id, invoice_no, sale_date, total_amount, net_total, paid_amount, voided_at FROM sales WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1 FOR UPDATE',
       [saleId, branchId]
     );
     if (sale.length === 0) {
@@ -635,6 +635,10 @@ router.post('/:id/return', authRequired, requireRole('admin', 'pharmacist'), asy
       });
     }
     refundTotal = round2(refundTotal);
+    // Cash actually handed back: the return first cancels what the
+    // customer still owes; only the excess over the due is cash.
+    const moneyAfter = await saleMoney(conn, sale[0]);
+    const refundCash = Math.max(0, round2(moneyAfter.paid_total - (Number(sale[0].net_total) - moneyAfter.refunded_total)));
 
     await conn.commit();
     await resetDayReview(pool, branchId, returnDay).catch((err) => console.error('resetDayReview failed:', err.message));
@@ -647,6 +651,7 @@ router.post('/:id/return', authRequired, requireRole('admin', 'pharmacist'), asy
       status: 'ok',
       invoice_no: sale[0].invoice_no,
       refund_total: refundTotal,
+      refund_cash: refundCash,
       returned,
     });
   } catch (err) {
@@ -679,7 +684,7 @@ router.post('/:id/payment', authRequired, requireRole('admin', 'pharmacist'), as
   try {
     await conn.beginTransaction();
     const [sale] = await conn.query(
-      'SELECT id, net_total, paid_amount FROM sales WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1 FOR UPDATE',
+      'SELECT id, invoice_no, total_amount, net_total, paid_amount, voided_at FROM sales WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1 FOR UPDATE',
       [saleId, branchId]
     );
     if (sale.length === 0) {

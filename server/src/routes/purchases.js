@@ -14,6 +14,34 @@ const { round2 } = require('../money');
 
 const router = express.Router();
 
+// Projected supplier due if one purchase is removed (delete / moved to
+// another supplier) or replaced with new total/paid figures. Later
+// Company Voucher payments stay with the supplier, so removing a bill
+// they already paid would leave phantom credit — callers block that.
+async function projectedSupplierDue(conn, branchId, supplierId, excludePurchaseId, replacement) {
+  const [p] = await conn.query(
+    `SELECT COALESCE(SUM(total_amount),0) AS total, COALESCE(SUM(paid_amount),0) AS paid
+     FROM purchases WHERE branch_id=? AND supplier_id=? AND is_deleted=0
+       AND approval_status='approved' AND id<>?`,
+    [branchId, supplierId, excludePurchaseId]
+  );
+  const [ret] = await conn.query(
+    `SELECT COALESCE(SUM(pr.quantity*pr.unit_price),0) AS v
+     FROM purchase_returns pr JOIN purchases pu ON pu.id=pr.purchase_id
+     WHERE pu.branch_id=? AND pu.supplier_id=? AND pr.is_deleted=0 AND pu.is_deleted=0
+       AND pu.approval_status='approved' AND pu.id<>?`,
+    [branchId, supplierId, excludePurchaseId]
+  );
+  const [pay] = await conn.query(
+    `SELECT COALESCE(SUM(amount),0) AS v FROM supplier_payments
+     WHERE branch_id=? AND supplier_id=? AND is_deleted=0`,
+    [branchId, supplierId]
+  );
+  const total = Number(p[0].total) + (replacement ? replacement.total : 0);
+  const paid = Number(p[0].paid) + Number(pay[0].v) + (replacement ? replacement.paid : 0);
+  return { due: round2(total - Number(ret[0].v) - paid), payments: Number(pay[0].v) };
+}
+
 function isValidDateString(value) {
   if (typeof value !== 'string') return false;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -680,6 +708,21 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
       });
     }
 
+    if (!pendingFlow && purchase.supplier_id) {
+      const moved = String(supplierId || '') !== String(purchase.supplier_id);
+      const proj = await projectedSupplierDue(
+        conn, branchId, purchase.supplier_id, purchase.id,
+        moved ? null : { total: newTotal, paid: paidAmount }
+      );
+      if (proj.payments > 0 && proj.due < -0.001) {
+        await conn.rollback();
+        return res.status(400).json({
+          status: 'error',
+          message: 'Cannot change this purchase: the company was already paid by voucher, and this change would leave wrong credit on its account',
+        });
+      }
+    }
+
     if (pendingFlow) {
       // Waiting/rejected purchase: rewrite the items WITHOUT moving any
       // stock — the batches stay at zero on hand and no ledger row is
@@ -1110,7 +1153,7 @@ router.delete('/:id', authRequired, requireRole('admin', 'pharmacist'), async (r
   try {
     await conn.beginTransaction();
     const [head] = await conn.query(
-      'SELECT id, invoice_no, purchase_date, approval_status FROM purchases WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
+      'SELECT id, invoice_no, purchase_date, approval_status, supplier_id FROM purchases WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
       [req.params.id, branchId]
     );
     if (head.length === 0) {
@@ -1147,6 +1190,17 @@ router.delete('/:id', authRequired, requireRole('admin', 'pharmacist'), async (r
     if (deleteClosedDay) {
       await conn.rollback();
       return res.status(400).json({ status: 'error', message: dayClosedMessage(deleteClosedDay) });
+    }
+
+    if (head[0].supplier_id) {
+      const proj = await projectedSupplierDue(conn, branchId, head[0].supplier_id, req.params.id, null);
+      if (proj.payments > 0 && proj.due < -0.001) {
+        await conn.rollback();
+        return res.status(400).json({
+          status: 'error',
+          message: 'Cannot delete this purchase: the company was already paid by voucher, and deleting it would leave wrong credit on its account',
+        });
+      }
     }
 
     const [items] = await conn.query(

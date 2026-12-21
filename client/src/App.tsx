@@ -2712,7 +2712,7 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
       b.map((i) => (i.medicine_id === medicineId ? { ...i, discount_percent: value } : i))
     );
   const effectivePrice = (i: BillItem) =>
-    (Number(i.unit_price) || 0) * (1 - (Number(i.discount_percent) || 0) / 100);
+    Math.round((Number(i.unit_price) || 0) * (1 - (Number(i.discount_percent) || 0) / 100) * 100) / 100;
 
   const removeItem = (medicineId: string) =>
     setBill((b) => b.filter((i) => i.medicine_id !== medicineId));
@@ -3563,11 +3563,11 @@ function SalesReturnPage({ lang }: { lang: Lang }) {
     setError('');
     try {
       const prev = Number(detail.refunded_total || 0);
-      await api.post(`/sales/${detail.id}/return`, { items });
+      const retRes = await api.post(`/sales/${detail.id}/return`, { items });
       const fresh = await api.get(`/sales/${detail.id}`);
       setDetail(fresh.sale as SaleDetail);
       setRetQtys({});
-      const refunded = Math.max(0, Number((fresh.sale as SaleDetail).refunded_total || 0) - prev);
+      const refunded = Number(retRes.refund_cash ?? Math.max(0, Number((fresh.sale as SaleDetail).refunded_total || 0) - prev));
       setMsg(`${t(lang, 'returnDone')} — ${fmt(refunded)} ${t(lang, 'currency')}`);
       await load();
     } catch (err) {
@@ -4328,8 +4328,8 @@ function AvailableStockPage({ lang }: { lang: Lang }) {
       (b.barcode || '').includes(query.trim()) ||
       b.batch_no.toLowerCase().includes(query.trim().toLowerCase())
   );
-  const totalQty = shown.reduce((sum, b) => sum + Number(b.quantity_on_hand), 0);
-  const totalValue = shown.reduce(
+  const totalQty = shown.filter((b) => b.level !== 'expired').reduce((sum, b) => sum + Number(b.quantity_on_hand), 0);
+  const totalValue = shown.filter((b) => b.level !== 'expired').reduce(
     (sum, b) => sum + Number(b.quantity_on_hand) * Number(b.purchase_price || 0),
     0
   );

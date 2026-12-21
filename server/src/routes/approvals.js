@@ -452,7 +452,8 @@ router.post('/purchases/:id/accept', authRequired, requireMainAdmin, async (req,
       return res.status(400).json({ status: 'error', message: dayClosedMessage(acceptClosedDay) });
     }
     const [items] = await conn.query(
-      `SELECT pi.medicine_id, pi.batch_id, pi.quantity, pi.purchase_price, pi.sale_price,
+      `SELECT pi.id AS item_id, pi.medicine_id, pi.batch_id, pi.quantity, pi.purchase_price, pi.sale_price,
+              COALESCE((SELECT SUM(pr.quantity) FROM purchase_returns pr WHERE pr.purchase_item_id = pi.id AND pr.is_deleted = 0), 0) AS returned_qty,
               m.name AS medicine_name, m.approval_status AS medicine_status,
               m.sale_price AS medicine_sale_price,
               m.is_deleted AS medicine_deleted
@@ -511,7 +512,7 @@ router.post('/purchases/:id/accept', authRequired, requireMainAdmin, async (req,
       );
       const oldQty = batchRows[0] ? Number(batchRows[0].quantity_on_hand) : 0;
       const oldPrice = batchRows[0] ? Number(batchRows[0].purchase_price) : 0;
-      const newQty = Number(it.quantity);
+      const newQty = Math.max(0, Number(it.quantity) - Number(it.returned_qty || 0));
       const newPrice = Number(it.purchase_price);
       const blended = oldQty + newQty > 0
         ? Math.round(((oldQty * oldPrice + newQty * newPrice) / (oldQty + newQty)) * 100) / 100
@@ -522,7 +523,7 @@ router.post('/purchases/:id/accept', authRequired, requireMainAdmin, async (req,
       );
       await conn.query(
         "INSERT INTO stock_transactions (id, branch_id, medicine_id, batch_id, type, quantity_change, reference_id, created_by) VALUES (?, ?, ?, ?, 'purchase', ?, ?, ?)",
-        [uuidv4(), purchase.branch_id, it.medicine_id, it.batch_id, Number(it.quantity), purchase.id, req.user.sub]
+        [uuidv4(), purchase.branch_id, it.medicine_id, it.batch_id, newQty, purchase.id, req.user.sub]
       );
       // A sale price set with this purchase takes effect now that the
       // stock is landing (v16). NULL or unchanged means: keep the old price.

@@ -401,18 +401,18 @@ async function dayBreakdown(branchId, start, end) {
       byDayMap.set(key, {
         day: d.day,
         sales_count: Number(d.sales_count),
-        revenue: Number(d.revenue) - ret.value,
-        cost_total: Number(d.cost_total || 0) - ret.cost,
+        revenue: round2(Number(d.revenue) - ret.value),
+        cost_total: round2(Number(d.cost_total || 0) - ret.cost),
       });
       retByDay.delete(key);
     }
     // A day can have returns but no sales — it still belongs in the table.
     for (const [key, ret] of retByDay) {
-      byDayMap.set(key, { day: key, sales_count: 0, revenue: -ret.value, cost_total: -ret.cost });
+      byDayMap.set(key, { day: key, sales_count: 0, revenue: round2(-ret.value), cost_total: round2(-ret.cost) });
     }
     const byDay = [...byDayMap.values()]
       .sort((a, b) => String(a.day).localeCompare(String(b.day)))
-      .map((d) => ({ ...d, profit: d.revenue - d.cost_total }));
+      .map((d) => ({ ...d, profit: round2(d.revenue - d.cost_total) }));
   return byDay;
 }
 
@@ -557,17 +557,17 @@ router.get('/yearly', authRequired, requireRole('admin', 'pharmacist'), async (r
       byMonthMap.set(key, {
         month: key,
         sales_count: Number(m.sales_count),
-        revenue: Number(m.revenue) - ret.value,
-        cost_total: Number(m.cost_total || 0) - ret.cost,
+        revenue: round2(Number(m.revenue) - ret.value),
+        cost_total: round2(Number(m.cost_total || 0) - ret.cost),
       });
       retByMonth.delete(key);
     }
     for (const [key, ret] of retByMonth) {
-      byMonthMap.set(key, { month: key, sales_count: 0, revenue: -ret.value, cost_total: -ret.cost });
+      byMonthMap.set(key, { month: key, sales_count: 0, revenue: round2(-ret.value), cost_total: round2(-ret.cost) });
     }
     const byMonth = [...byMonthMap.values()]
       .sort((a, b) => a.month - b.month)
-      .map((m) => ({ ...m, profit: m.revenue - m.cost_total }));
+      .map((m) => ({ ...m, profit: round2(m.revenue - m.cost_total) }));
     return res.json({ status: 'ok', year, summary, months: byMonth });
   } catch (err) {
     return res.status(500).json({ status: 'error', message: err.code || err.message });
@@ -618,7 +618,7 @@ async function purchasesForRange(branchId, start, end) {
             COALESCE(SUM(p.paid_amount), 0) AS paid_at_purchase
      FROM purchases p
      LEFT JOIN suppliers s ON s.id = p.supplier_id
-     WHERE p.branch_id = ? AND p.is_deleted = 0 AND p.approval_status = 'approved' AND p.purchase_date >= ? AND p.purchase_date < ?
+     WHERE p.branch_id = ? AND p.is_deleted = 0 AND p.approval_status = 'approved' AND (p.notes IS NULL OR p.notes NOT IN ('Opening stock', 'Add Stock')) AND p.purchase_date >= ? AND p.purchase_date < ?
      GROUP BY p.supplier_id, s.name`,
     [branchId, start, end]
   );
@@ -1033,13 +1033,13 @@ router.get('/export', authRequired, requireRole('admin', 'pharmacist'), async (r
         byMonthMap.set(key, {
           month: key,
           sales_count: Number(m.sales_count),
-          revenue: Number(m.revenue) - ret.value,
-          cost_total: Number(m.cost_total || 0) - ret.cost,
+          revenue: round2(Number(m.revenue) - ret.value),
+          cost_total: round2(Number(m.cost_total || 0) - ret.cost),
         });
         retByMonth.delete(key);
       }
       for (const [key, ret] of retByMonth) {
-        byMonthMap.set(key, { month: key, sales_count: 0, revenue: -ret.value, cost_total: -ret.cost });
+        byMonthMap.set(key, { month: key, sales_count: 0, revenue: round2(-ret.value), cost_total: round2(-ret.cost) });
       }
       const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       const byMonth = [...byMonthMap.values()].sort((a, b) => a.month - b.month);
@@ -1209,9 +1209,12 @@ async function cashForDay(branchId, start, end, sellerId = null) {
     if (!paid) continue;
     const voidAt = voidAtBySale.get(key);
     let counted = 0;
+    let cumReturnValue = 0;
     for (const ret of retsBySale.get(key) || []) {
       if (voidAt && ret.ts >= voidAt) break;
-      const countedThis = Math.max(0, Math.min(ret.value, round2(paidCapAt(paid, ret.ts) - counted)));
+      cumReturnValue = round2(cumReturnValue + ret.value);
+      const target = Math.max(0, round2(cumReturnValue - (Number(paid.net_total) - paidCapAt(paid, ret.ts))));
+      const countedThis = Math.max(0, round2(target - counted));
       counted += countedThis;
       if (ret.ts >= dayStart && ret.ts < dayEnd) refunds += countedThis;
     }
@@ -1230,7 +1233,7 @@ async function cashForDay(branchId, start, end, sellerId = null) {
     : await pool.query(
     `SELECT COALESCE(SUM(paid_amount), 0) AS v
      FROM purchases
-     WHERE branch_id = ? AND is_deleted = 0 AND approval_status = 'approved' AND (notes IS NULL OR notes <> 'Opening stock') AND purchase_date >= ? AND purchase_date < ?`,
+     WHERE branch_id = ? AND is_deleted = 0 AND approval_status = 'approved' AND (notes IS NULL OR notes NOT IN ('Opening stock', 'Add Stock')) AND purchase_date >= ? AND purchase_date < ?`,
     [branchId, start, end]
   );
   const [sup2] = sellerId

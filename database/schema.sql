@@ -271,7 +271,7 @@ CREATE TABLE supplier_payments (
   CONSTRAINT fk_supplier_payments_branch FOREIGN KEY (branch_id) REFERENCES branches (id),
   CONSTRAINT fk_supplier_payments_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers (id),
   CONSTRAINT fk_supplier_payments_user FOREIGN KEY (created_by) REFERENCES users (id),
-  CONSTRAINT chk_supplier_payments_amount CHECK (amount > 0)
+  CONSTRAINT chk_supplier_payments_amount CHECK (amount <> 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Units of a purchase sent back to the supplier. The value of a return is

@@ -59,7 +59,7 @@ async function supplierMoney(db, branchId, supplierId) {
     `SELECT COALESCE(SUM(pr.quantity * pr.unit_price), 0) AS returns_total
      FROM purchase_returns pr
      JOIN purchases pu ON pu.id = pr.purchase_id
-     WHERE pu.branch_id = ? AND pu.supplier_id = ? AND pr.is_deleted = 0 AND pu.is_deleted = 0`,
+     WHERE pu.branch_id = ? AND pu.supplier_id = ? AND pr.is_deleted = 0 AND pu.is_deleted = 0 AND pu.approval_status = 'approved'`,
     [branchId, supplierId]
   );
   const purchasesTotal = Math.round((Number(p[0].purchases_total) - Number(ret[0].returns_total)) * 100) / 100;
@@ -291,7 +291,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
 router.delete('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req, res) => {
   try {
     const [rows] = await pool.query(
-      'SELECT id, name FROM suppliers WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
+      'SELECT id, name FROM suppliers WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1 FOR UPDATE',
       [req.params.id, req.user.branch_id]
     );
     if (rows.length === 0) {
@@ -341,7 +341,7 @@ router.post('/:id/payment', authRequired, requireRole('admin', 'pharmacist'), as
   try {
     await conn.beginTransaction();
     const [sup] = await conn.query(
-      'SELECT id, name FROM suppliers WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
+      'SELECT id, name FROM suppliers WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1 FOR UPDATE',
       [req.params.id, branchId]
     );
     if (sup.length === 0) {
