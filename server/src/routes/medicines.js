@@ -365,6 +365,17 @@ router.delete('/:id', authRequired, requireRole('admin', 'pharmacist'), async (r
       'SELECT name FROM medicines WHERE id = ? AND branch_id = ? AND is_deleted = 0 LIMIT 1',
       [req.params.id, req.user.branch_id]
     );
+    const [stock] = await pool.query(
+      `SELECT COALESCE(SUM(quantity_on_hand), 0) AS qty FROM medicine_batches
+       WHERE medicine_id = ? AND branch_id = ? AND is_deleted = 0 AND quantity_on_hand > 0`,
+      [req.params.id, req.user.branch_id]
+    );
+    if (Number(stock[0].qty) > 0) {
+      return res.status(400).json({
+        status: 'error',
+        message: `Cannot delete this medicine: ${Number(stock[0].qty)} units are still in stock`,
+      });
+    }
     const [result] = await pool.query(
       'UPDATE medicines SET is_deleted = 1 WHERE id = ? AND branch_id = ? AND is_deleted = 0',
       [req.params.id, req.user.branch_id]

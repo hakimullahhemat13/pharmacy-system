@@ -824,6 +824,11 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
         if (it.id && !old) {
           throw badRequest('An item does not belong to this purchase');
         }
+        if (old && Number(old.returned_qty) > 0 && round2(price) !== round2(Number(old.purchase_price))) {
+          throw badRequest(
+            `Cannot change the price of ${old.medicine_name}: ${old.returned_qty} units were already returned to the supplier at the old price`
+          );
+        }
         if (old && old.medicine_id === medId && String(old.batch_no) === batchNo && String(old.expiry_date) === String(it.expiry_date)) {
           // Same batch, still pending: the line is corrected but the
           // batch price is left alone — approved stock may share it.
@@ -1009,6 +1014,11 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
       const old = it.id ? oldItems.find((o) => o.id === String(it.id)) : null;
       if (it.id && !old) {
         throw badRequest('An item does not belong to this purchase');
+      }
+      if (old && Number(old.returned_qty) > 0 && round2(price) !== round2(Number(old.purchase_price))) {
+        throw badRequest(
+          `Cannot change the price of ${old.medicine_name}: ${old.returned_qty} units were already returned to the supplier at the old price`
+        );
       }
 
       if (old && old.medicine_id === medId && String(old.batch_no) === batchNo && String(old.expiry_date) === String(it.expiry_date)) {

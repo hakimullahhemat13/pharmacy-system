@@ -21,7 +21,10 @@ function pad(n) { return String(n).padStart(2, '0'); }
 function fmtDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function isValidDateString(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  return !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime());
+  const d = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return false;
+  // Round-trip: nonexistent dates (2026-02-31) roll over in JS — reject.
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}` === value;
 }
 
 // The day after a YYYY-MM-DD date — the exclusive end of a one-day range.
@@ -88,6 +91,20 @@ async function summaryForRange(branchId, start, end, sellerId = null) {
   const ret = await returnsForRange(branchId, start, end, sellerId);
   const revenue = round2(Number(salesRows[0].revenue) - ret.value);
   const cost = round2(Number(itemRows[0].cost_total) - ret.cost);
+  // Expired stock written off in the period is a real loss: its cost
+  // value (ledger type 'expired', negative quantity) reduces profit.
+  // Branch-wide only — a seller-scoped summary has no write-offs.
+  let writeoffTotal = 0;
+  if (!sellerId) {
+    const [wo] = await pool.query(
+      `SELECT COALESCE(SUM(ABS(st.quantity_change) * b.purchase_price), 0) AS v
+       FROM stock_transactions st
+       JOIN medicine_batches b ON b.id = st.batch_id
+       WHERE st.branch_id = ? AND st.type = 'expired' AND st.created_at >= ? AND st.created_at < ?`,
+      [branchId, start, end]
+    );
+    writeoffTotal = round2(Number(wo[0].v));
+  }
   return {
     sales_count: Number(salesRows[0].sales_count),
     items_sold: Number(itemRows[0].items_sold) - ret.qty,
@@ -95,6 +112,7 @@ async function summaryForRange(branchId, start, end, sellerId = null) {
     discount_total: round2(Number(salesRows[0].discount_total) - ret.discount),
     cost_total: cost,
     profit: round2(revenue - cost),
+    writeoff_total: writeoffTotal,
     returns_total: round2(ret.value),
     returned_items: ret.qty,
   };
@@ -153,7 +171,7 @@ async function medicinesForRange(branchId, start, end) {
     out.push({ id: ret.id, name: ret.name, quantity, revenue, cost_total: cost, profit: round2(revenue - cost) });
   }
   out.sort((a, b) => b.profit - a.profit || b.quantity - a.quantity);
-  return out.slice(0, 100);
+  return out;
 }
 
 // What the shelves are worth right now, per medicine and in total:
@@ -342,6 +360,7 @@ router.get('/central', authRequired, requireMainAdmin, async (req, res) => {
       profit: 0,
       returns_total: 0,
       returned_items: 0,
+      writeoff_total: 0,
     };
     for (const b of branches) {
       const summary = await summaryForRange(b.id, date, end);
@@ -355,6 +374,10 @@ router.get('/central', authRequired, requireMainAdmin, async (req, res) => {
       totals.profit += summary.profit;
       totals.returns_total += summary.returns_total;
       totals.returned_items += summary.returned_items;
+      totals.writeoff_total += summary.writeoff_total || 0;
+    }
+    for (const k of ['revenue', 'discount_total', 'cost_total', 'profit', 'returns_total', 'writeoff_total']) {
+      totals[k] = round2(totals[k]);
     }
     return res.json({ status: 'ok', date, branches: rows, totals });
   } catch (err) {
@@ -671,7 +694,13 @@ async function purchasesForRange(branchId, start, end) {
     const nameById = new Map(names.map((n) => [String(n.id), n.name]));
     for (const r of missing) r.name = nameById.get(String(r.id)) || '—';
   }
-  const out = [...bySupplier.values()].map((r) => ({ ...r, net: r.bought - r.returned }));
+  const out = [...bySupplier.values()].map((r) => ({
+    ...r,
+    bought: round2(r.bought),
+    returned: round2(r.returned),
+    paid: round2(r.paid),
+    net: round2(r.bought - r.returned),
+  }));
   out.sort((a, b) => b.bought - a.bought);
   return out;
 }

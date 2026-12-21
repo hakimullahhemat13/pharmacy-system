@@ -4875,7 +4875,23 @@ function SuppliersPage({ lang }: { lang: Lang }) {
             <tbody>
               {detail.purchases.map((p) => {
                 const netP = Number(p.total_amount) - Number(p.returned_total || 0);
-                const dueP = Math.max(0, netP - Number(p.paid_amount));
+                // Later Company Voucher payments allocate oldest-bill-first:
+                // total paid (paid_total) covers bills in date order, so a
+                // bill's due is what remains after earlier bills are covered.
+                const oldestFirst = [...detail.purchases].sort((a, b) =>
+                  String(a.purchase_date).localeCompare(String(b.purchase_date)) ||
+                  String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
+                  String(a.id).localeCompare(String(b.id))
+                );
+                let paidLeft = Number(detail.paid_total);
+                let allocatedPaid = 0;
+                for (const b of oldestFirst) {
+                  const billNet = Math.max(0, Number(b.total_amount) - Number(b.returned_total || 0));
+                  const alloc = Math.max(0, Math.min(billNet, paidLeft));
+                  if (b.id === p.id) allocatedPaid = alloc;
+                  paidLeft -= alloc;
+                }
+                const dueP = Math.max(0, Math.round((netP - allocatedPaid) * 100) / 100);
                 return (
                   <tr key={p.id} onClick={() => openBill(p.id)} style={{ cursor: 'pointer' }}>
                     <td>
