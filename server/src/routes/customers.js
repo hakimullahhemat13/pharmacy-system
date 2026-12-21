@@ -90,7 +90,7 @@ router.get('/', authRequired, async (req, res) => {
          GROUP BY customer_id
        ) d ON d.customer_id = c.id
        WHERE c.branch_id = ? AND c.is_deleted = 0
-       ORDER BY c.name`,
+       ORDER BY c.created_at DESC, c.name`,
       isCashier ? [req.user.sub, req.user.branch_id] : [req.user.branch_id]
     );
     const customers = rows.map((r) => ({ ...r, due_total: Math.round(Number(r.due_total) * 100) / 100 }));

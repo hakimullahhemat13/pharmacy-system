@@ -398,12 +398,12 @@ router.get('/', authRequired, async (req, res) => {
     } else if (q) {
       const like = `%${q}%`;
       [rows] = await pool.query(
-        `SELECT ${COLUMNS} FROM medicines WHERE branch_id = ? AND is_deleted = 0 AND (name LIKE ? OR generic_name LIKE ? OR barcode LIKE ?) ORDER BY name`,
+        `SELECT ${COLUMNS} FROM medicines WHERE branch_id = ? AND is_deleted = 0 AND (name LIKE ? OR generic_name LIKE ? OR barcode LIKE ?) ORDER BY created_at DESC, name`,
         [branchId, like, like, like]
       );
     } else {
       [rows] = await pool.query(
-        `SELECT ${COLUMNS} FROM medicines WHERE branch_id = ? AND is_deleted = 0 ORDER BY name`,
+        `SELECT ${COLUMNS} FROM medicines WHERE branch_id = ? AND is_deleted = 0 ORDER BY created_at DESC, name`,
         [branchId]
       );
     }

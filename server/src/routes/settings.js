@@ -135,7 +135,7 @@ router.get('/users', requireRole('admin'), async (req, res) => {
            FROM users u
            LEFT JOIN branches b ON b.id = u.branch_id
            WHERE u.is_deleted = 0
-           ORDER BY b.created_at, u.created_at`
+           ORDER BY u.created_at DESC`
         )
       : await pool.query(
           `SELECT u.id, u.branch_id, u.full_name, u.username, u.role, u.language,
@@ -143,7 +143,7 @@ router.get('/users', requireRole('admin'), async (req, res) => {
            FROM users u
            LEFT JOIN branches b ON b.id = u.branch_id
            WHERE u.is_deleted = 0 AND u.branch_id = ?
-           ORDER BY u.created_at`,
+           ORDER BY u.created_at DESC`,
           [req.user.branch_id]
         );
     return res.json({ status: 'ok', users: rows });

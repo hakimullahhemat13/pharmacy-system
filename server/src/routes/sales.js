@@ -377,7 +377,7 @@ router.get('/', authRequired, async (req, res) => {
          FROM sale_payments WHERE is_deleted = 0 GROUP BY sale_id
        ) pay ON pay.sale_id = s.id
        WHERE ${where.join(' AND ')}
-       ORDER BY s.sale_date DESC, s.created_at DESC`,
+       ORDER BY s.sale_date DESC, s.created_at DESC, s.invoice_no DESC`,
       params
     );
     const sales = rows.map((r) => {

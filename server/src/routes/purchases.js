@@ -366,7 +366,7 @@ router.get('/', authRequired, requireRole('admin', 'pharmacist'), async (req, re
          FROM purchase_returns WHERE is_deleted = 0 GROUP BY purchase_id
        ) r ON r.purchase_id = p.id
        WHERE ${where.join(' AND ')}
-       ORDER BY p.purchase_date DESC, p.created_at DESC`,
+       ORDER BY p.purchase_date DESC, p.created_at DESC, p.invoice_no DESC`,
       params
     );
     return res.json({ status: 'ok', purchases: rows });

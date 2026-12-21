@@ -1489,6 +1489,7 @@ function Dashboard({
 interface ExpiryBatch {
   batch_id: string;
   medicine_id: string;
+  created_at?: string;
   batch_no: string;
   expiry_date: string;
   quantity_on_hand: number;
@@ -2969,7 +2970,7 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
                 <tbody>
                   {results.map((r, idx) => (
                     <tr key={r.medicine_id} onClick={() => addToBill(r)} className="excel-row">
-                      <td>{idx + 1}</td>
+                      <td>{results.length - idx}</td>
                       <td>
                         {r.name}
                         {r.generic_name && <div className="r-generic">{r.generic_name}</div>}
@@ -3017,7 +3018,7 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
                 <tbody>
                   {bill.map((i, idx) => (
                     <tr key={i.medicine_id}>
-                      <td>{idx + 1}</td>
+                      <td>{bill.length - idx}</td>
                       <td>{i.name}</td>
                       <td>
                         <input
@@ -3605,7 +3606,7 @@ function SalesReturnPage({ lang }: { lang: Lang }) {
             <tbody>
               {rows.map((r, idx) => (
                 <tr key={r.id} className="excel-row" onClick={() => open(r.id)}>
-                  <td>{idx + 1}</td>
+                  <td>{rows.length - idx}</td>
                   <td>{r.invoice_no}</td>
                   <td>{String(r.sale_date).slice(0, 10)}</td>
                   <td>{r.customer_name || t(lang, 'walkIn')}</td>
@@ -3643,7 +3644,7 @@ function SalesReturnPage({ lang }: { lang: Lang }) {
                   const remaining = it.quantity - it.returned_quantity;
                   return (
                     <tr key={it.item_id}>
-                      <td>{idx + 1}</td>
+                      <td>{detail.items.length - idx}</td>
                       <td>{it.medicine_name}</td>
                       <td>{it.batch_no}</td>
                       <td>{String(it.expiry_date).slice(0, 10)}</td>
@@ -3766,7 +3767,7 @@ function PurchaseReturnPage({ lang }: { lang: Lang }) {
             <tbody>
               {rows.map((r, idx) => (
                 <tr key={r.id} className="excel-row" onClick={() => open(r.id)}>
-                  <td>{idx + 1}</td>
+                  <td>{rows.length - idx}</td>
                   <td>{r.invoice_no || '—'}</td>
                   <td>{String(r.purchase_date).slice(0, 10)}</td>
                   <td>{r.supplier_name || '—'}</td>
@@ -3804,7 +3805,7 @@ function PurchaseReturnPage({ lang }: { lang: Lang }) {
                   const remaining = Number(it.quantity) - Number(it.returned_quantity);
                   return (
                     <tr key={it.id}>
-                      <td>{idx + 1}</td>
+                      <td>{detail.items.length - idx}</td>
                       <td>{it.medicine_name}</td>
                       <td>{it.batch_no}</td>
                       <td>{String(it.expiry_date).slice(0, 10)}</td>
@@ -4082,7 +4083,7 @@ function CustomerVoucherPage({ lang }: { lang: Lang }) {
             <tbody>
               {shown.map((r, idx) => (
                 <tr key={r.id} className="excel-row" onClick={() => open(r)}>
-                  <td>{idx + 1}</td>
+                  <td>{shown.length - idx}</td>
                   <td>{r.name}</td>
                   <td>{r.phone || '—'}</td>
                   <td>{fmt(Number(r.due_total || 0))}</td>
@@ -4115,7 +4116,7 @@ function CustomerVoucherPage({ lang }: { lang: Lang }) {
                   const due = Number(s.due_amount || 0);
                   return (
                     <tr key={s.id}>
-                      <td>{idx + 1}</td>
+                      <td>{sales.length - idx}</td>
                       <td>{s.invoice_no}</td>
                       <td>{String(s.sale_date).slice(0, 10)}</td>
                       <td>{fmt(Number(s.net_total))}</td>
@@ -4240,7 +4241,7 @@ function CompanyVoucherPage({ lang }: { lang: Lang }) {
             <tbody>
               {shown.map((r, idx) => (
                 <tr key={r.id} className="excel-row" onClick={() => open(r.id)}>
-                  <td>{idx + 1}</td>
+                  <td>{shown.length - idx}</td>
                   <td>{r.name}</td>
                   <td>{r.phone || '—'}</td>
                   <td>{fmt(Number(r.due_total || 0))}</td>
@@ -4286,7 +4287,7 @@ function CompanyVoucherPage({ lang }: { lang: Lang }) {
                 <tbody>
                   {detail.payments.map((p, idx) => (
                     <tr key={p.id}>
-                      <td>{idx + 1}</td>
+                      <td>{detail.payments.length - idx}</td>
                       <td>{String(p.created_at).slice(0, 10)}</td>
                       <td>{fmt(Number(p.amount))}</td>
                     </tr>
@@ -4318,7 +4319,9 @@ function AvailableStockPage({ lang }: { lang: Lang }) {
 
   const salePrice = (medicineId: string) =>
     Number(stock.find((r) => r.medicine_id === medicineId)?.sale_price || 0);
-  const shown = batches.filter(
+  const shown = [...batches]
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .filter(
     (b) =>
       !query.trim() ||
       b.medicine_name.toLowerCase().includes(query.trim().toLowerCase()) ||
@@ -4361,7 +4364,7 @@ function AvailableStockPage({ lang }: { lang: Lang }) {
             <tbody>
               {shown.map((b, idx) => (
                 <tr key={b.batch_id}>
-                  <td>{idx + 1}</td>
+                  <td>{shown.length - idx}</td>
                   <td>{b.medicine_name}</td>
                   <td>{b.batch_no}</td>
                   <td>

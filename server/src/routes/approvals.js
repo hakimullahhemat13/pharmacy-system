@@ -271,7 +271,7 @@ router.get('/pending', authRequired, requireMainAdmin, async (req, res) => {
        FROM medicines m
        JOIN branches b ON b.id = m.branch_id
        WHERE m.is_deleted = 0 AND m.approval_status = 'pending' AND m.branch_id <> ?
-       ORDER BY m.created_at ASC`,
+       ORDER BY m.created_at DESC`,
       [mainId]
     );
     const [purchases] = await pool.query(
@@ -282,7 +282,7 @@ router.get('/pending', authRequired, requireMainAdmin, async (req, res) => {
        JOIN branches b ON b.id = p.branch_id
        LEFT JOIN suppliers s ON s.id = p.supplier_id
        WHERE p.is_deleted = 0 AND p.approval_status = 'pending' AND p.branch_id <> ?
-       ORDER BY p.purchase_date ASC, p.created_at ASC`,
+       ORDER BY p.purchase_date DESC, p.created_at DESC`,
       [mainId]
     );
     let items = [];

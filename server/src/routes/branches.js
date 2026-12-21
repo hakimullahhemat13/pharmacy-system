@@ -48,7 +48,7 @@ router.get('/', async (req, res) => {
        LEFT JOIN users u ON u.branch_id = b.id AND u.is_deleted = 0
        WHERE b.is_deleted = 0
        GROUP BY b.id, b.name, b.address, b.phone, b.created_at
-       ORDER BY b.created_at`
+       ORDER BY b.created_at DESC`
     );
     return res.json({ status: 'ok', branches: rows });
   } catch (err) {

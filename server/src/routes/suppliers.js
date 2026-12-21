@@ -179,7 +179,7 @@ router.get('/', authRequired, requireRole('admin', 'pharmacist'), async (req, re
          GROUP BY supplier_id
        ) bc ON bc.supplier_id = s.id
        WHERE s.branch_id = ? AND s.is_deleted = 0
-       ORDER BY s.name`,
+       ORDER BY s.created_at DESC, s.name`,
       [req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id]
     );
     const suppliers = rows.map((r) => ({

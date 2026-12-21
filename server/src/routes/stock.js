@@ -97,7 +97,7 @@ function levelFor(daysRemaining, warnMonths) {
 // query, so the sheet always matches the screen.
 async function allBatches(branchId) {
   const [rows] = await pool.query(
-    `SELECT b.id AS batch_id, b.batch_no, b.expiry_date, b.quantity_on_hand, b.purchase_price,
+    `SELECT b.id AS batch_id, b.batch_no, b.expiry_date, b.quantity_on_hand, b.purchase_price, b.created_at,
             m.id AS medicine_id, m.name AS medicine_name, m.company, m.barcode,
             m.warn_months,
             DATEDIFF(b.expiry_date, CURDATE()) AS days_remaining
