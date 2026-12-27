@@ -5,6 +5,7 @@ const { v4: uuidv4 } = require('uuid');
 const pool = require('../db');
 const { authRequired, requireRole } = require('../middleware/auth');
 const { auditLog } = require('../audit');
+const { resolveSearchBranch } = require('../mainBranch');
 
 const router = express.Router();
 
@@ -55,6 +56,7 @@ router.get('/', authRequired, async (req, res) => {
     // A cashier sees only their own bills in a customer's due: other
     // cashiers' credit sales are not theirs to see.
     const isCashier = req.user.role === 'cashier';
+    const branchId = await resolveSearchBranch(pool, req).catch(() => req.user.branch_id);
     const cashierFilter = isCashier ? ' AND s.created_by = ?' : '';
     const [rows] = await pool.query(
       `SELECT c.id, c.branch_id, c.name, c.phone, c.balance, c.created_at,
@@ -91,7 +93,7 @@ router.get('/', authRequired, async (req, res) => {
        ) d ON d.customer_id = c.id
        WHERE c.branch_id = ? AND c.is_deleted = 0
        ORDER BY c.created_at DESC, c.name`,
-      isCashier ? [req.user.sub, req.user.branch_id] : [req.user.branch_id]
+      isCashier ? [req.user.sub, branchId] : [branchId]
     );
     const customers = rows.map((r) => ({ ...r, due_total: Math.round(Number(r.due_total) * 100) / 100 }));
     return res.json({ status: 'ok', customers });
@@ -112,6 +114,7 @@ router.get('/:id/history', authRequired, async (req, res) => {
     }
     // A cashier sees only their own bills for this customer.
     const isCashier = req.user.role === 'cashier';
+    const branchId = await resolveSearchBranch(pool, req).catch(() => req.user.branch_id);
     const [rows] = await pool.query(
       `SELECT s.id, s.invoice_no, s.sale_date, s.net_total, s.paid_amount, s.voided_at,
               COUNT(si.id) AS items,

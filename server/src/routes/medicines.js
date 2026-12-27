@@ -8,7 +8,7 @@ const pool = require('../db');
 const { authRequired, requireRole } = require('../middleware/auth');
 const { auditLog } = require('../audit');
 const { isDayClosed, todayStr, dayClosedMessage } = require('../dayClose');
-const { getMainBranchId, resetDayReview } = require('../mainBranch');
+const { getMainBranchId, resetDayReview, resolveSearchBranch } = require('../mainBranch');
 const { round2 } = require('../money');
 
 const router = express.Router();
@@ -396,7 +396,7 @@ router.delete('/:id', authRequired, requireRole('admin', 'pharmacist'), async (r
 // GET /api/medicines?q=text     — search name / generic name / barcode (partial match)
 // GET /api/medicines?barcode=X  — exact barcode lookup (what a scanner needs at sale time)
 router.get('/', authRequired, async (req, res) => {
-  const branchId = req.user.branch_id;
+  const branchId = await resolveSearchBranch(pool, req).catch(() => req.user.branch_id);
   const barcode = req.query.barcode ? String(req.query.barcode).trim() : null;
   const q = req.query.q ? String(req.query.q).trim() : null;
   try {

@@ -12,6 +12,7 @@ const pool = require('../db');
 const { authRequired, requireRole } = require('../middleware/auth');
 const { isDayClosed, todayStr, dayClosedMessage } = require('../dayClose');
 const { auditLog } = require('../audit');
+const { resolveSearchBranch } = require('../mainBranch');
 
 const { round2 } = require('../money');
 
@@ -125,6 +126,7 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
 // GET /api/suppliers — every supplier with their account totals
 router.get('/', authRequired, requireRole('admin', 'pharmacist'), async (req, res) => {
   try {
+    const branchId = await resolveSearchBranch(pool, req).catch(() => req.user.branch_id);
     const [rows] = await pool.query(
       `SELECT s.id, s.branch_id, s.name, s.phone, s.address, s.created_at,
               COALESCE(p.bills_count, 0) AS bills_count,
@@ -180,7 +182,7 @@ router.get('/', authRequired, requireRole('admin', 'pharmacist'), async (req, re
        ) bc ON bc.supplier_id = s.id
        WHERE s.branch_id = ? AND s.is_deleted = 0
        ORDER BY s.created_at DESC, s.name`,
-      [req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id, req.user.branch_id]
+      [branchId, branchId, branchId, branchId, branchId, branchId]
     );
     const suppliers = rows.map((r) => ({
       ...r,

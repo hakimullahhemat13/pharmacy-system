@@ -361,7 +361,7 @@ interface PurchRow {
   net: number;
 }
 
-type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'customerVoucher' | 'addStock' | 'purchases' | 'purchaseReturn' | 'companyVoucher' | 'availableStock' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp';
+type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'customerVoucher' | 'addStock' | 'purchases' | 'purchaseReturn' | 'companyVoucher' | 'availableStock' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp' | 'rejected' | 'approved' | 'companyBills';
 
 const USER_KEY = 'pharmacy_user';
 const LANG_KEY = 'pharmacy_lang';
@@ -459,15 +459,340 @@ function buildWaSummaryMessage(
 // A mobile number, when given, is exactly 10 digits (empty = not given).
 const validPhone = (p: string) => p.trim() === '' || /^\d{10}$/.test(p.trim());
 
-function LangSwitch({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
+function LangMenu({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
+  const [open, setOpen] = useState(false);
+  const choose = async (l: Lang) => {
+    setOpen(false);
+    try { await api.put('/settings/language', { language: l }); } catch { /* keep UI choice */ }
+    setLang(l);
+  };
   return (
-    <div className="lang-switch">
-      {(Object.keys(LANG_NAMES) as Lang[]).map((l) => (
-        <button key={l} type="button" className={l === lang ? 'active' : ''} onClick={() => setLang(l)}>
-          {LANG_NAMES[l]}
-        </button>
-      ))}
+    <div className="lang-menu">
+      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'languageLabel')} aria-label={t(lang, 'languageLabel')}>🌐</button>
+      {open && (
+        <div className="lang-dropdown">
+          {(Object.keys(LANG_NAMES) as Lang[]).map((l) => (
+            <button key={l} type="button" className={l === lang ? 'active' : ''} onClick={() => choose(l)}>
+              <span>{LANG_NAMES[l]}</span>
+              <img className="lang-flag-img" src={l === 'en' ? '/flag-us.png' : '/flag-af.png'} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
+  );
+}
+
+function GlobalSearch({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<{ label: string; page: Page }[]>([]);
+  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  const [branchName, setBranchName] = useState('');
+  const [branchId, setBranchId] = useState('');
+  useEffect(() => {
+    if (open && branches.length === 0) {
+      api.get('/branches').then((d) => setBranches(d.branches || [])).catch(() => {});
+    }
+  }, [open, branches.length]);
+  useEffect(() => {
+    if (!open || q.trim().length < 2) { setResults([]); return; }
+    const id = setTimeout(async () => {
+      const out: { label: string; page: Page }[] = [];
+      try {
+        const bp = branchId ? `&branch_id=${branchId}` : '';
+        const med = await api.get(`/medicines?q=${encodeURIComponent(q.trim())}${bp}`).catch(() => null);
+        (med?.medicines || []).slice(0, 5).forEach((m: { name: string }) => out.push({ label: `💊 ${m.name}`, page: 'medicines' }));
+        const cust = await api.get(`/customers${branchId ? `?branch_id=${branchId}` : ''}`).catch(() => null);
+        (cust?.customers || []).filter((c: { name: string }) => c.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 3)
+          .forEach((c: { name: string }) => out.push({ label: `👥 ${c.name}`, page: 'customers' }));
+        const sup = await api.get(`/suppliers${branchId ? `?branch_id=${branchId}` : ''}`).catch(() => null);
+        (sup?.suppliers || []).filter((c: { name: string }) => c.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 3)
+          .forEach((c: { name: string }) => out.push({ label: `🏢 ${c.name}`, page: 'suppliers' }));
+      } catch { /* ignore */ }
+      setResults(out);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [open, q, branchId]);
+  return (
+    <div className="lang-menu">
+      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'search')} aria-label={t(lang, 'search')}>🔍</button>
+      {open && (
+        <div className="lang-dropdown global-search">
+          <div className="gs-title">🗂️ {t(lang, 'representative')}</div>
+          <select className="gs-select" value={branchId} onChange={(e) => { setBranchId(e.target.value); setBranchName(branches.find((b) => b.id === e.target.value)?.name || ''); }}>
+            <option value="">-- {t(lang, 'chooseRepresentative')} --</option>
+            {branches.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
+          </select>
+          <div className="gs-card">
+            <div className="gs-input">
+              <span>🔍</span>
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'search')} />
+            </div>
+            {branchName && <button type="button" onClick={() => { setOpen(false); onNavigate('dashboard'); }}>{branchName}</button>}
+            {results.map((r, i) => (
+              <button key={i} type="button" onClick={() => { setOpen(false); onNavigate(r.page); }}>{r.label}</button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LowStockMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) => void }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<{ name: string; barcode: string; category: string; total_quantity: number }[]>([]);
+  useEffect(() => {
+    api.get('/stock').then((d) => {
+      const low = (d.stock || []).filter((r: { total_quantity: number; min_stock: number }) => Number(r.total_quantity) <= Number(r.min_stock));
+      low.sort((a: { total_quantity: number }, b: { total_quantity: number }) => a.total_quantity - b.total_quantity);
+      setItems(low);
+    }).catch(() => {});
+  }, []);
+  return (
+    <div className="lang-menu">
+      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'finishingItems')} aria-label={t(lang, 'finishingItems')}>
+        📦{items.length > 0 && <span className="notif-badge">{items.length}</span>}
+      </button>
+      {open && (
+        <div className="lang-dropdown lowstock-menu">
+          <div className="lowstock-head">
+            <span className="lowstock-count">{items.length}</span>
+            <strong>{t(lang, 'finishingItems')}</strong>
+            <span>🗂️</span>
+          </div>
+          <div className="lowstock-list">
+            {items.map((r, i) => (
+              <div key={i} className="lowstock-row">
+                <div>
+                  <div className="lowstock-name">{r.name}</div>
+                  <div className="muted">{r.barcode} · {r.category}</div>
+                </div>
+                {Number(r.total_quantity) <= 0
+                  ? <span className="badge-out">{t(lang, 'stockFinished')}</span>
+                  : <span className="badge-low">{t(lang, 'quantity')}: {r.total_quantity}</span>}
+              </div>
+            ))}
+          </div>
+          <button type="button" className="lowstock-footer" onClick={() => { setOpen(false); onNavigate('availableStock'); }}>
+            <span>→</span> {t(lang, 'goToList')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ExpiryMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) => void }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<{ medicine_name: string; barcode: string; expiry_date: string; days_remaining: number }[]>([]);
+  useEffect(() => {
+    api.get('/stock/expiring').then((d) => setItems(d.batches || [])).catch(() => {});
+  }, []);
+  return (
+    <div className="lang-menu">
+      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'expiringItems')} aria-label={t(lang, 'expiringItems')}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M10 14l4 4M14 14l-4 4"/></svg>{items.length > 0 && <span className="notif-badge badge-orange">{items.length}</span>}
+      </button>
+      {open && (
+        <div className="lang-dropdown lowstock-menu">
+          <div className="lowstock-head expiry-head">
+            <span className="lowstock-count">{items.length}</span>
+            <strong>{t(lang, 'expiringItems')}</strong>
+            <span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M10 14l4 4M14 14l-4 4"/></svg></span>
+          </div>
+          <div className="lowstock-list">
+            {items.map((r, i) => (
+              <div key={i} className="lowstock-row">
+                <div>
+                  <div className="lowstock-name">{r.medicine_name}</div>
+                  <div className="muted">{r.barcode} · {String(r.expiry_date).slice(0, 10)}</div>
+                </div>
+                {Number(r.days_remaining) < 0
+                  ? <span className="badge-out">{t(lang, 'expiredBadge')}</span>
+                  : <span className="badge-low">{r.days_remaining}</span>}
+              </div>
+            ))}
+          </div>
+          <button type="button" className="lowstock-footer expiry-footer" onClick={() => { setOpen(false); onNavigate('expiry'); }}>
+            <span>→</span> {t(lang, 'goToList')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ApprovalsMenu({ lang, count, onNavigate, variant }: { lang: Lang; count: number; onNavigate: (p: Page) => void; variant?: string }) {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<{ title: string; sub: string; date: string }[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    api.get('/approvals/pending').then((d) => {
+      const out: { title: string; sub: string; date: string }[] = [];
+      (d.medicines || []).forEach((m: { name: string; branch_name: string; created_at: string }) =>
+        out.push({ title: m.name, sub: m.branch_name, date: String(m.created_at).slice(0, 10) }));
+      (d.purchases || []).forEach((m: { invoice_no: string; branch_name: string; purchase_date: string }) =>
+        out.push({ title: m.invoice_no, sub: m.branch_name, date: String(m.purchase_date).slice(0, 10) }));
+      (d.days || []).forEach((m: { branch_name?: string; date: string }) =>
+        out.push({ title: m.branch_name || '', sub: m.date, date: m.date }));
+      setRows(out);
+    }).catch(() => {});
+  }, [open]);
+  return (
+    <div className="lang-menu">
+      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, variant === 'unapproved' ? 'unapprovedTransactions' : 'approvals')} aria-label={t(lang, variant === 'unapproved' ? 'unapprovedTransactions' : 'approvals')}>
+        🔔{count > 0 && <span className="notif-badge badge-blue">{count}</span>}
+      </button>
+      {open && (
+        <div className="lang-dropdown lowstock-menu">
+          <div className={`lowstock-head ${variant === 'unapproved' ? 'unapproved-head' : 'approvals-head'}`}>
+            <span className="lowstock-count">{count}</span>
+            <strong>{t(lang, variant === 'unapproved' ? 'unapprovedTransactions' : 'approvals')}</strong>
+            <span>🔔</span>
+          </div>
+          <div className="lowstock-list">
+            {rows.map((r, i) => (
+              <div key={i} className="lowstock-row">
+                <div>
+                  <div className="lowstock-name">{r.title}</div>
+                  <div className="muted">{r.sub}</div>
+                </div>
+                <span className="muted">{r.date}</span>
+              </div>
+            ))}
+          </div>
+          <button type="button" className={`lowstock-footer ${variant === 'unapproved' ? 'unapproved-footer' : 'approvals-footer'}`} onClick={() => { setOpen(false); onNavigate('approvals'); }}>
+            <span>→</span> {t(lang, 'goToList')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RejectedMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) => void }) {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<{ invoice_no: string; customer_name: string; sale_date: string }[]>([]);
+  useEffect(() => {
+    api.get('/sales').then((d) => {
+      const voided = (d.sales || []).filter((r: { voided: number }) => Number(r.voided) === 1);
+      setRows(voided);
+    }).catch(() => {});
+  }, []);
+  return (
+    <div className="lang-menu">
+      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'rejectedTransactions')} aria-label={t(lang, 'rejectedTransactions')}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>{rows.length > 0 && <span className="notif-badge badge-blue">{rows.length}</span>}
+      </button>
+      {open && (
+        <div className="lang-dropdown lowstock-menu">
+          <div className="lowstock-head approvals-head">
+            <span className="lowstock-count">{rows.length}</span>
+            <strong>{t(lang, 'rejectedTransactions')}</strong>
+            <span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg></span>
+          </div>
+          <div className="lowstock-list">
+            {rows.map((r, i) => (
+              <button key={i} type="button" className="lowstock-row rejected-row" onClick={() => { setOpen(false); onNavigate('sales'); }}>
+                <div>
+                  <div className="lowstock-name">{t(lang, 'sales')}</div>
+                  <div className="muted">{String(r.sale_date).slice(0, 10)} · {r.invoice_no} · {r.customer_name || ''}</div>
+                </div>
+                <span className="muted">{String(r.sale_date).slice(0, 10)}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="lowstock-footer approvals-footer" onClick={() => { setOpen(false); onNavigate('sales'); }}>
+            <span>→</span> {t(lang, 'goToList')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CompanyBillsPage({ lang }: { lang: Lang }) {
+  const [rows, setRows] = useState<{ invoice_no: string; supplier_name: string; purchase_date: string; total_amount: number; paid_amount: number; medicines_list: string }[]>([]);
+  const [q, setQ] = useState('');
+  const [range, setRange] = useState('all');
+  const [day, setDay] = useState('');
+  useEffect(() => { api.get('/purchases').then((d) => setRows(d.purchases || [])).catch(() => {}); }, []);
+  const today = new Date().toISOString().slice(0, 10);
+  const shown = rows.filter((r) => {
+    const d = String(r.purchase_date).slice(0, 10);
+    if (range === 'today' && d !== today) return false;
+    if (range === 'month' && d.slice(0, 7) !== today.slice(0, 7)) return false;
+    if (range === 'year' && d.slice(0, 4) !== today.slice(0, 4)) return false;
+    if (day && d !== day) return false;
+    return !q.trim() || `${r.invoice_no} ${r.supplier_name || ''} ${r.medicines_list || ''}`.toLowerCase().includes(q.trim().toLowerCase());
+  });
+  return (
+    <>
+      <div className="dash-head"><h2>🧾 {t(lang, 'companyBills')}</h2></div>
+      <div className="panel">
+        <div className="list-toolbar">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'searchBillsPh')} />
+          <span className="toolbar-btns">
+            <button type="button" onClick={() => setRange('all')}>{t(lang, 'allBills')}</button>
+            <button type="button" onClick={() => setRange('today')}>{t(lang, 'todayBills')}</button>
+            <button type="button" onClick={() => setRange('month')}>{t(lang, 'monthBills')}</button>
+            <button type="button" onClick={() => setRange('year')}>{t(lang, 'yearBills')}</button>
+            <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+          </span>
+        </div>
+        <div className="table-scroll"><table>
+          <thead><tr><th>#</th><th>{t(lang, 'supplier')}</th><th>{t(lang, 'invoice')}</th><th>{t(lang, 'medicines')}</th><th>{t(lang, 'date')}</th><th>{t(lang, 'total')}</th></tr></thead>
+          <tbody>{shown.map((r, i) => (<tr key={i}><td>{shown.length - i}</td><td><button type="button" className="link-btn" onClick={() => setQ(r.supplier_name || '')}>{r.supplier_name || ''}</button></td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.purchase_date).slice(0, 10)}</td><td>{fmt(r.total_amount)}</td></tr>))}</tbody>
+          <tfoot><tr><td colSpan={5} style={{ textAlign: 'end', fontWeight: 700 }}>{t(lang, 'total')}</td><td style={{ fontWeight: 700 }}>{fmt(shown.reduce((a, r) => a + Number(r.total_amount || 0), 0))}</td></tr></tfoot>
+        </table></div>
+      </div>
+    </>
+  );
+}
+
+function RejectedPage({ lang, approved }: { lang: Lang; approved?: boolean }) {
+  const [rows, setRows] = useState<{ invoice_no: string; customer_name: string; sale_date: string; net_total: number; medicines_list: string }[]>([]);
+  const [q, setQ] = useState('');
+  const [pg, setPg] = useState(0);
+  const [per, setPer] = useState(10);
+  const filtered = rows.filter((r) => !q.trim() || `${r.invoice_no} ${r.customer_name || ''} ${r.medicines_list || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = filtered.slice(pg * per, pg * per + per);
+  useEffect(() => {
+    api.get('/sales').then((d) => setRows((d.sales || []).filter((r: { voided: number }) => approved ? Number(r.voided) !== 1 : Number(r.voided) === 1))).catch(() => {});
+  }, []);
+  return (
+    <>
+      <div className="dash-head"><h2>⊗ {t(lang, approved ? 'approvedTransactions' : 'rejectedTransactions')}</h2></div>
+      <div className="panel">
+        <div className="list-toolbar">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'searchBillsPh')} />
+          <span className="toolbar-btns">
+            <select value={per} onChange={(e) => { setPer(Number(e.target.value)); setPg(0); }}><option>10</option><option>30</option><option>50</option><option>100</option></select>
+            <button type="button" title="Print" onClick={() => { const w = window.open('', '_blank'); if (w) { w.document.write('<html><head><title>Transactions</title><style>table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:6px;text-align:left}</style></head><body><h2>' + t(lang, approved ? 'approvedTransactions' : 'rejectedTransactions') + '</h2><table><tr><th>#</th><th>Section</th><th>Details</th></tr>' + shown.map((r, i) => '<tr><td>' + (i + 1) + '</td><td>Sales</td><td>' + r.invoice_no + ' | ' + (r.customer_name || '') + ' | ' + (r.medicines_list || '') + ' | ' + r.net_total + '</td></tr>').join('') + '</table></body></html>'); w.document.close(); w.print(); } }}>🖨️</button>
+            <button type="button" title="PDF" onClick={() => { const w = window.open('', '_blank'); if (w) { w.document.write('<html><body><h2>' + t(lang, approved ? 'approvedTransactions' : 'rejectedTransactions') + '</h2>' + shown.map((r) => '<p>' + r.invoice_no + ' | ' + (r.customer_name || '') + ' | ' + r.net_total + '</p>').join('') + '</body></html>'); w.document.close(); w.print(); } }}>📄</button>
+            <button type="button" title="Excel" onClick={() => { const csv = shown.map((r) => [r.invoice_no, r.customer_name || '', r.medicines_list || '', r.net_total].join(',')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'transactions.csv'; a.click(); }}>📊</button>
+            <button type="button" title="Copy" onClick={() => navigator.clipboard?.writeText(shown.map((r) => `${r.invoice_no} ${r.customer_name || ''} ${r.net_total}`).join('\n'))}>📋</button>
+          </span>
+        </div>
+        <div className="table-scroll">
+        <table>
+          <thead><tr><th>#</th><th>{t(lang, 'sectionCol')}</th><th>{t(lang, 'detailsCol')}</th><th>{t(lang, 'actionCol')}</th></tr></thead>
+          <tbody>
+            {shown.map((r, i) => (
+              <tr key={i}><td>{shown.length - i}</td><td>{t(lang, 'sales')}</td><td style={{ whiteSpace: 'normal' }}>{t(lang, 'billDate')}: {String(r.sale_date).slice(0, 10)} | {t(lang, 'billNo')}: {r.invoice_no} | {t(lang, 'customerName')}: {r.customer_name || ''} | {t(lang, 'itemName')}: {r.medicines_list || ''} | {t(lang, 'totalAmount')}: {fmt(r.net_total)}</td><td></td></tr>
+            ))}
+              {shown.length === 0 && <tr><td colSpan={4} style={{ textAlign: 'center' }}>{t(lang, 'noRecords')}</td></tr>}
+          </tbody>
+        </table>
+        </div>
+        <div className="list-footer">
+          <span>{filtered.length} {t(lang, 'recordsShown')}</span>
+          <span className="pager"><button type="button" onClick={() => setPg(0)}>{t(lang, 'firstPage')}</button><button type="button" onClick={() => setPg(Math.max(0, pg - 1))}>»</button><button type="button" onClick={() => setPg(Math.min(Math.max(0, Math.ceil(filtered.length / per) - 1), pg + 1))}>«</button><button type="button" onClick={() => setPg(Math.max(0, Math.ceil(filtered.length / per) - 1))}>{t(lang, 'lastPage')}</button></span>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -493,10 +818,23 @@ export default function App() {
   }, [theme]);
   // On phones the menu hides behind a ☰ button; on desktop it is always open.
   const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [txOpen, setTxOpen] = useState(false);
+  const [salesOpen, setSalesOpen] = useState(false);
+  const [custOpen, setCustOpen] = useState(false);
+  const [purOpen, setPurOpen] = useState(false);
+  const [setOpen, setSetOpen] = useState(false);
+  const [setSection, setSetSection] = useState('password');
+  useEffect(() => {
+    const hide = () => setTxOpen(false);
+    document.addEventListener('click', hide);
+    return () => document.removeEventListener('click', hide);
+  }, []);
   // The approval notification: whether this user is the Main Branch
   // admin, and how many items wait in the queue. Only admins load it;
   // a failed load simply hides the badge until approvals are installed.
   const [approvalInfo, setApprovalInfo] = useState<{ isMainAdmin: boolean; counts: ApprovalCounts } | null>(null);
+  const [notifCount, setNotifCount] = useState(0);
   const loadApprovalInfo = async () => {
     try {
       const data = await api.get('/approvals/counts');
@@ -520,6 +858,17 @@ export default function App() {
     }
   };
   useEffect(() => {
+    if (user && user.role !== 'cashier') {
+      Promise.all([api.get('/stock/expiring').catch(() => null), api.get('/stock').catch(() => null)])
+        .then(([exp, stockRes]) => {
+          const expiring = Array.isArray(exp?.batches) ? exp.batches.length : 0;
+          const low = Array.isArray(stockRes?.stock)
+            ? stockRes.stock.filter((r: { total_quantity: number; min_stock: number }) => Number(r.total_quantity) <= Number(r.min_stock)).length
+            : 0;
+          setNotifCount(expiring + low);
+        })
+        .catch(() => setNotifCount(0));
+    } else setNotifCount(0);
     if (user && user.role === 'admin') loadApprovalInfo();
     else setApprovalInfo(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -583,10 +932,10 @@ export default function App() {
   // every route, so hiding a menu item is never the only protection.
   const allowedPages: Page[] =
     user.role === 'cashier'
-      ? ['dashboard', 'sales', 'customers', 'settings', 'backup', 'whatsapp']
+      ? ['dashboard', 'sales', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills']
       : user.role === 'pharmacist'
-        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp']
-        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp'];
+        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills']
+        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp', 'rejected', 'approved', 'companyBills'];
   // Menu order: daily work first, then stock, buying, people, analysis,
   // and the system sections (backup, settings) last.
   const allMenu: { key: Page; label: string; icon: string }[] = [
@@ -603,6 +952,7 @@ export default function App() {
     { key: 'companyVoucher', label: t(lang, 'companyVoucher'), icon: '🧾' },
     { key: 'availableStock', label: t(lang, 'availableStockReport'), icon: '📋' },
     { key: 'suppliers', label: t(lang, 'suppliers'), icon: '🚚' },
+    { key: 'companyBills', label: t(lang, 'companyBills'), icon: '🧾' },
     { key: 'reports', label: t(lang, 'reports'), icon: '📊' },
     { key: 'whatsapp', label: t(lang, 'whatsapp'), icon: '📲' },
     { key: 'backup', label: t(lang, 'backup'), icon: '💾' },
@@ -614,10 +964,10 @@ export default function App() {
   const visiblePage = allowedPages.includes(page) ? page : 'dashboard';
 
   return (
-    <div className="app">
+    <div className={`app${collapsed ? ' collapsed' : ''}`}>
       <aside className="sidebar">
         <div className="brand-row">
-          <div className="brand">💊 {t(lang, 'appName')}</div>
+          <div className="brand"><img className="brand-logo" src="/hemat-logo.png" alt="Hemat Software House" /></div>
           <button className="menu-toggle" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu">
             <span className="menu-bars" aria-hidden="true">
               <i />
@@ -631,7 +981,58 @@ export default function App() {
             <span className="menu-collapse-arrow" aria-hidden="true">▲</span>
             {t(lang, 'menuClose')}
           </button>
-          {menu.map((m) => (
+          {menu.slice(0, 1).map((m) => (
+            <button key={m.key} className={`nav${visiblePage === m.key ? ' active' : ''}`} onClick={() => { setPage(m.key); setMenuOpen(false); }}>
+              <span className="nav-icon">{m.icon}</span>
+              <span className="nav-label">{m.label}</span>
+            </button>
+          ))}
+          <button className="nav" onClick={(e) => { e.stopPropagation(); setTxOpen(!txOpen); }}>
+            <span className="nav-icon">🕐</span>
+            <span className="nav-label">{t(lang, 'transactionsManagement')}</span>
+            <span className="nav-label">{txOpen ? '⌄' : '›'}</span>
+          </button>
+          {txOpen && (
+            <div className="submenu">
+              <button className="nav sub" onClick={() => { setPage('approvals'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'unapprovedTransactions')}</span></button>
+              <button className="nav sub" onClick={() => { setPage('approved'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'approvedTransactions')}</span></button>
+              <button className="nav sub" onClick={() => { setPage('rejected'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'rejectedTransactions')}</span></button>
+            </div>
+          )}
+          <button className="nav" onClick={(e) => { e.stopPropagation(); setSalesOpen(!salesOpen); }}>
+            <span className="nav-icon">🧾</span>
+            <span className="nav-label">{t(lang, 'sales')}</span>
+            <span className="nav-label">{salesOpen ? '⌄' : '›'}</span>
+          </button>
+          {salesOpen && (
+            <div className="submenu">
+              <button className="nav sub" onClick={() => { setPage('sales'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'saleInvoice')}</span></button>
+              <button className="nav sub" onClick={() => { setPage('salesReturn'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'salesReturn')}</span></button>
+            </div>
+          )}
+          <button className="nav" onClick={(e) => { e.stopPropagation(); setCustOpen(!custOpen); }}>
+            <span className="nav-icon">👥</span>
+            <span className="nav-label">{t(lang, 'customers')}</span>
+            <span className="nav-label">{custOpen ? '⌄' : '›'}</span>
+          </button>
+          {custOpen && (
+            <div className="submenu">
+              <button className="nav sub" onClick={() => { setPage('customers'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'customers')}</span></button>
+              <button className="nav sub" onClick={() => { setPage('customerVoucher'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'customerVoucher')}</span></button>
+            </div>
+          )}
+          <button className="nav" onClick={(e) => { e.stopPropagation(); setPurOpen(!purOpen); }}>
+            <span className="nav-icon">📦</span>
+            <span className="nav-label">{t(lang, 'purchasesGroup')}</span>
+            <span className="nav-label">{purOpen ? '⌄' : '›'}</span>
+          </button>
+          {purOpen && (
+            <div className="submenu">
+              <button className="nav sub" onClick={() => { setPage('purchases'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'purchaseStock')}</span></button>
+              <button className="nav sub" onClick={() => { setPage('purchaseReturn'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'purchaseReturn')}</span></button>
+            </div>
+          )}
+          {menu.slice(1).filter((m) => !['sales','salesReturn','customers','customerVoucher','purchases','purchaseReturn','settings'].includes(m.key)).map((m) => (
             <button
               key={m.key}
               className={`nav${visiblePage === m.key ? ' active' : ''}`}
@@ -641,9 +1042,22 @@ export default function App() {
               }}
             >
               <span className="nav-icon">{m.icon}</span>
-              {m.label}
+              <span className="nav-label">{m.label}</span>
             </button>
           ))}
+          <button className="nav" onClick={(e) => { e.stopPropagation(); setSetOpen(!setOpen); }}>
+            <span className="nav-icon">⚙️</span>
+            <span className="nav-label">{t(lang, 'settings')}</span>
+            <span className="nav-label">{setOpen ? '⌄' : '›'}</span>
+          </button>
+          {setOpen && (
+            <div className="submenu">
+              <button className="nav sub" onClick={() => { setSetSection('password'); setPage('settings'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'myPassword')}</span></button>
+              <button className="nav sub" onClick={() => { setSetSection('branch'); setPage('settings'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'branchDetails')}</span></button>
+              <button className="nav sub" onClick={() => { setSetSection('users'); setPage('settings'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'usersSection')}</span></button>
+              <button className="nav sub" onClick={() => { setSetSection('audit'); setPage('settings'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'auditSection')}</span></button>
+            </div>
+          )}
           <div className="spacer" />
           <div className="user-box">
             👤 {user.full_name}
@@ -657,27 +1071,15 @@ export default function App() {
       </aside>
       <main className="main">
         <header className="workspace-topbar">
+          <button type="button" className="notif-bell collapse-arrow" onClick={() => setCollapsed(!collapsed)} title="Menu" aria-label="Menu">☰</button>
           <div className="workspace-context">
             <span className="workspace-context-mark" aria-hidden="true">ه</span>
             <div className="workspace-context-copy">
               <strong>{t(lang, 'appName')}</strong>
-              <span>{t(lang, 'loginTagline')}</span>
+              <span>HPMS</span>
             </div>
           </div>
           <div className="workspace-topbar-actions">
-            {approvalInfo?.isMainAdmin && (
-              <button
-                type="button"
-                className={`approvals-topbar${visiblePage === 'approvals' ? ' active' : ''}`}
-                onClick={() => setPage('approvals')}
-              >
-                🔔 {t(lang, 'approvals')}
-                {approvalInfo.counts.total > 0 && (
-                  <span className="menu-badge">{approvalInfo.counts.total}</span>
-                )}
-              </button>
-            )}
-            <div className="workspace-date"><span aria-hidden="true">📅</span>{todayStr()}</div>
             <button
               type="button"
               className="theme-toggle"
@@ -687,6 +1089,14 @@ export default function App() {
             >
               {theme === 'light' ? '🌙' : '☀️'}
             </button>
+            <button type="button" className="notif-bell" title="Fullscreen" aria-label="Fullscreen" onClick={() => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else document.documentElement.requestFullscreen().catch(() => {}); }}>⛶</button>
+            <LangMenu lang={lang} setLang={setLang} />
+            <GlobalSearch lang={lang} onNavigate={setPage} />
+            {user.role !== 'cashier' && <LowStockMenu lang={lang} onNavigate={setPage} />}
+            {user.role !== 'cashier' && <ExpiryMenu lang={lang} onNavigate={setPage} />}
+            {user.role !== 'cashier' && <RejectedMenu lang={lang} onNavigate={setPage} />}
+            {approvalInfo?.isMainAdmin && <ApprovalsMenu lang={lang} count={approvalInfo.counts.total} onNavigate={setPage} variant="unapproved" />}
+            <div className="workspace-date"><span aria-hidden="true">📅</span>{todayStr()}</div>
             <div className="workspace-profile">
               <span className="workspace-avatar">{user.full_name.trim().charAt(0).toLocaleUpperCase()}</span>
               <span className="workspace-profile-copy">
@@ -697,6 +1107,9 @@ export default function App() {
           </div>
         </header>
         {visiblePage === 'dashboard' && <Dashboard lang={lang} userName={user.full_name} role={user.role} onNavigate={setPage} approvalInfo={approvalInfo} />}
+        {visiblePage === 'rejected' && <RejectedPage lang={lang} />}
+        {visiblePage === 'approved' && <RejectedPage lang={lang} approved />}
+        {visiblePage === 'companyBills' && <CompanyBillsPage lang={lang} />}
         {visiblePage === 'approvals' && <ApprovalsPage lang={lang} onChanged={loadApprovalInfo} />}
         {visiblePage === 'medicines' && <Medicines lang={lang} prefillBarcode={prefillBarcode} onPrefillConsumed={() => setPrefillBarcode('')} />}
         {visiblePage === 'expiry' && <ExpiryPage lang={lang} />}
@@ -713,8 +1126,8 @@ export default function App() {
         {visiblePage === 'companyVoucher' && <CompanyVoucherPage lang={lang} />}
         {visiblePage === 'availableStock' && <AvailableStockPage lang={lang} />}
         {visiblePage === 'backup' && <BackupPage lang={lang} isAdmin={user.role === 'admin'} onLogout={logout} />}
-        {visiblePage === 'settings' && <SettingsPage lang={lang} user={user} setLang={setLang} isMainAdmin={approvalInfo?.isMainAdmin ?? false} />}
-        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'customerVoucher' && page !== 'companyVoucher' && page !== 'availableStock' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && (
+        {visiblePage === 'settings' && <SettingsPage lang={lang} user={user} setLang={setLang} isMainAdmin={approvalInfo?.isMainAdmin ?? false} section={setSection} />}
+        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'customerVoucher' && page !== 'companyVoucher' && page !== 'availableStock' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && page !== 'rejected' && page !== 'approved' && page !== 'companyBills' && page !== 'whatsapp' && (
           <>
             <h2>{menu.find((m) => m.key === page)?.label}</h2>
             <div className="panel">
@@ -724,6 +1137,10 @@ export default function App() {
             </div>
           </>
         )}
+        <footer className="app-footer">
+          <span>© {new Date().getFullYear()} Hemat Software House</span>
+          <span>{t(lang, 'footerCredit')}</span>
+        </footer>
       </main>
     </div>
   );
@@ -781,7 +1198,6 @@ function Login({
   return (
     <div className="login-wrap">
       <form className="login-card" onSubmit={submit}>
-        <LangSwitch lang={lang} setLang={setLang} />
         <div className="login-logo">ه</div>
         <h1>{t(lang, 'appName')}</h1>
         <p className="login-tagline">{t(lang, 'loginTagline')}</p>
@@ -914,7 +1330,9 @@ function Dashboard({
   const [batches, setBatches] = useState<Batch[]>([]);
   const [stock, setStock] = useState<StockRow[]>([]);
   const [weekDays, setWeekDays] = useState<{ label: string; revenue: number; profit: number }[]>([]);
+  const [monthPoints, setMonthPoints] = useState<{ label: string; revenue: number; profit: number }[]>([]);
   const [stockTotals, setStockTotals] = useState<{ cost_total: number; sale_value: number } | null>(null);
+  const [balances, setBalances] = useState<{ customers: number; companies: number } | null>(null);
   const [recentBills, setRecentBills] = useState<SaleRow[]>([]);
   const [central, setCentral] = useState<{
     branches: { id: string; name: string; closed: boolean; summary: Summary }[];
@@ -949,7 +1367,7 @@ function Dashboard({
       // the rest of the dashboard still shows.
       try {
         const wDays = workWeekDays();
-        const [range, sv, recent, centralRes] = await Promise.all([
+        const [range, yearlyRes, sv, recent, balanceRes, centralRes] = await Promise.all([
           // The week chart and the stock-value card are admin/pharmacist
           // only server-side: a cashier's calls would 403 and the shared
           // error state would paint a spurious "no permission" banner.
@@ -961,6 +1379,9 @@ function Dashboard({
               }),
           isCashier
             ? Promise.resolve(null)
+            : api.get('/reports/yearly').catch(() => null),
+          isCashier
+            ? Promise.resolve(null)
             : api.get('/reports/stock-value').catch((err) => {
                 if (alive) setError(err instanceof Error ? err.message : 'Error');
                 return null;
@@ -969,6 +1390,12 @@ function Dashboard({
             if (alive) setError(err instanceof Error ? err.message : 'Error');
             return null;
           }),
+          isCashier
+            ? Promise.resolve(null)
+            : Promise.all([
+                api.get('/customers').catch(() => null),
+                api.get('/suppliers').catch(() => null),
+              ]),
           role === 'admin'
             ? api.get('/reports/central').catch((err) => {
                 if (alive) setError(err instanceof Error ? err.message : 'Error');
@@ -994,6 +1421,24 @@ function Dashboard({
             });
           }
           setWeekDays(pts);
+        }
+        if (yearlyRes && Array.isArray(yearlyRes.months)) {
+          const names = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+          const byMonth = new Map(yearlyRes.months.map((m: { month: number; revenue: number; profit: number }) => [Number(m.month), m]));
+          setMonthPoints(names.map((label, i) => {
+            const m = byMonth.get(i + 1) as { revenue: number; profit: number } | undefined;
+            return { label, revenue: Number(m?.revenue || 0), profit: Number(m?.profit || 0) };
+          }));
+        }
+        if (Array.isArray(balanceRes)) {
+          const sumDue = (rows: unknown) =>
+            Array.isArray(rows)
+              ? Math.round(rows.reduce((a: number, r: { due_total?: number }) => a + Number(r.due_total || 0), 0) * 100) / 100
+              : 0;
+          setBalances({
+            customers: sumDue(balanceRes[0]?.customers),
+            companies: sumDue(balanceRes[1]?.suppliers),
+          });
         }
         if (sv && sv.totals) {
           setStockTotals({
@@ -1256,6 +1701,26 @@ function Dashboard({
               </div>
             </div>
           )}
+          {balances && (
+            <div className="card dash-card accent-purple">
+              <div className="card-top">
+                <span className="card-icon">👥</span>
+                <span className="card-label">{t(lang, 'customersBalance')}</span>
+              </div>
+              <div className="card-value">{fmt(balances.customers)}</div>
+              <div className="card-sub">{t(lang, 'currency')}</div>
+            </div>
+          )}
+          {balances && (
+            <div className="card dash-card accent-blue">
+              <div className="card-top">
+                <span className="card-icon">🏢</span>
+                <span className="card-label">{t(lang, 'companiesBalance')}</span>
+              </div>
+              <div className="card-value">{fmt(balances.companies)}</div>
+              <div className="card-sub">{t(lang, 'currency')}</div>
+            </div>
+          )}
           {stockTotals && (
             <div className="card dash-card accent-amber">
               <div className="card-top">
@@ -1277,208 +1742,19 @@ function Dashboard({
           <BarChart points={weekDays} revLabel={t(lang, 'revenue')} profitLabel={t(lang, 'profit')} />
         </div>
       )}
-
-      {role === 'admin' && approvalInfo?.isMainAdmin && central && central.branches.length > 1 && (
-        <div className="panel">
-          <h3>🏥 {t(lang, 'centralDashboard')}</h3>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t(lang, 'branchCol')}</th>
-                  <th>{t(lang, 'todayBills')}</th>
-                  <th>{t(lang, 'revenue')}</th>
-                  <th>{t(lang, 'profit')}</th>
-                  <th>{t(lang, 'dayClose')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {central.branches.map((b) => (
-                  <tr key={b.id}>
-                    <td>{b.name}</td>
-                    <td>{fmt(b.summary.sales_count)}</td>
-                    <td>{fmt(b.summary.revenue)}</td>
-                    <td style={b.summary.profit < 0 ? { color: '#dc2626' } : undefined}>
-                      {fmt(b.summary.profit)}
-                    </td>
-                    <td>
-                      {b.closed ? (
-                        <span className="badge expired">{t(lang, 'dayCloseClosed')}</span>
-                      ) : (
-                        <span className="badge warning">{t(lang, 'dayCloseOpen')}</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                <tr style={{ fontWeight: 700 }}>
-                  <td>{t(lang, 'total')}</td>
-                  <td>{fmt(central.totals.sales_count)}</td>
-                  <td>{fmt(central.totals.revenue)}</td>
-                  <td style={central.totals.profit < 0 ? { color: '#dc2626' } : undefined}>
-                    {fmt(central.totals.profit)}
-                  </td>
-                  <td></td>
-                </tr>
-              </tbody>
-            </table>
+      {!isCashier && monthPoints.length > 0 && (
+        <div className="monthly-charts">
+          <div className="panel chart-panel">
+            <div className="chart-panel-head"><h3>{t(lang, 'monthlySales')}</h3><span className="chart-chip">{t(lang, 'revenue')}</span></div>
+            <LineChart points={monthPoints.map((m) => ({ label: m.label, value: m.revenue }))} color="#7c3aed" />
+          </div>
+          <div className="panel chart-panel">
+            <div className="chart-panel-head"><h3>{t(lang, 'monthlyProfit')}</h3><span className="chart-chip">{t(lang, 'profit')}</span></div>
+            <ColumnChart points={monthPoints.map((m) => ({ label: m.label, value: m.profit }))} color="#f59e0b" />
           </div>
         </div>
       )}
 
-      <div className="dash-grid">
-        <div className="panel">
-          <h3 className="panel-head">
-            <span>
-              ⚠️ {t(lang, 'expiryWarnings')} <span className="count-badge">{batches.length}</span>
-            </span>
-            {!isCashier && (
-              <button className="link-btn" onClick={() => onNavigate('expiry')}>
-                {t(lang, 'viewAll')}
-              </button>
-            )}
-          </h3>
-          {batches.length === 0 ? (
-            <p className="empty-note">{t(lang, 'noWarnings')}</p>
-          ) : (
-            <div className="table-scroll rows-6-dash">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t(lang, 'medicine')}</th>
-                    <th>{t(lang, 'batch')}</th>
-                    <th>{t(lang, 'expiryDate')}</th>
-                    <th>{t(lang, 'daysLeft')}</th>
-                    <th>{t(lang, 'qty')}</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {batches.map((b) => (
-                    <tr key={b.batch_id} className={b.level === 'expired' ? 'row-expired' : ''}>
-                      <td>{b.medicine_name}</td>
-                      <td>{b.batch_no}</td>
-                      <td>{String(b.expiry_date).slice(0, 10)}</td>
-                      <td>{b.days_remaining}</td>
-                      <td>{b.quantity_on_hand}</td>
-                      <td>
-                        <span className={`badge ${b.level}`}>{levelLabel(b.level)}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <div className="panel">
-          <h3 className="panel-head">
-            <span>
-              📉 {t(lang, 'lowStock')} <span className="count-badge warn">{lowCount}</span>
-            </span>
-            {!isCashier && (
-              <button className="link-btn" onClick={() => onNavigate('medicines')}>
-                {t(lang, 'viewAll')}
-              </button>
-            )}
-          </h3>
-          {lowStockRows.length === 0 ? (
-            <p className="empty-note">{t(lang, 'noLowStock')}</p>
-          ) : (
-            <div className="table-scroll rows-6-dash">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t(lang, 'medicine')}</th>
-                    <th>{t(lang, 'onHand')}</th>
-                    <th>{t(lang, 'minStockLabel')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lowStockRows.map((s) => (
-                    <tr key={s.medicine_id}>
-                      <td>{s.name}</td>
-                      <td className={Number(s.total_quantity) === 0 ? 'qty-zero' : ''}>
-                        {fmt(Number(s.total_quantity))}
-                      </td>
-                      <td>{fmt(Number(s.min_stock))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {recentBills.length > 0 && (
-        <div className="panel">
-          <h3 className="panel-head">
-            <span>🧾 {t(lang, 'recentBills')}</span>
-            <button className="link-btn" onClick={() => onNavigate('sales')}>
-              {t(lang, 'viewAll')}
-            </button>
-          </h3>
-          <table>
-            <thead>
-              <tr>
-                <th>{t(lang, 'invoice')}</th>
-                <th>{t(lang, 'customer')}</th>
-                <th>{t(lang, 'seller')}</th>
-                <th>{t(lang, 'itemsSold')}</th>
-                <th>{t(lang, 'total')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentBills.map((s) => {
-                const soldQty = Number(s.items_sold || 0);
-                const retQty = Number(s.items_returned || 0);
-                const refunded = Number(s.refunded_total || 0);
-                const displayTotal = Math.max(0, Number(s.net_total) - refunded);
-                const due = Number(s.due_amount || 0);
-                const isVoided = Number(s.voided || 0) === 1;
-                const fullyReturned = soldQty > 0 && retQty >= soldQty;
-                const partiallyReturned = retQty > 0 && !fullyReturned;
-                return (
-                  <tr
-                    key={s.id}
-                    style={fullyReturned || isVoided ? { opacity: 0.65 } : undefined}
-                  >
-                    <td>
-                      {s.invoice_no}
-                      <span className="muted">
-                        {' '}
-                        · {String(s.sale_date).slice(0, 10)} {String(s.sale_date).slice(11, 16)}
-                      </span>{' '}
-                      {isVoided ? (
-                        <span className="badge expired">🚫 {t(lang, 'voidedFull')}</span>
-                      ) : fullyReturned ? (
-                        <span className="badge returned">↩️ {t(lang, 'returnedFull')}</span>
-                      ) : partiallyReturned ? (
-                        <span className="badge warning">↩️ {t(lang, 'returnedPartial')}</span>
-                      ) : null}
-                    </td>
-                    <td>{s.customer_name || t(lang, 'walkIn')}</td>
-                    <td>{s.seller_name || '—'}</td>
-                    <td>{fmt(soldQty - retQty)}</td>
-                    <td>
-                      {fmt(displayTotal)}
-                      {due > 0 && (
-                        <>
-                          {' '}
-                          <span className="badge warning">
-                            {t(lang, 'credit')}: {fmt(due)}
-                          </span>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
     </>
   );
 }
@@ -5854,6 +6130,60 @@ function todayStr(): string {
 // (green, red when negative) per day or month. No chart library — the
 // bars are divs, so it works offline and adds no weight. Exact figures
 // stay in the table below it; hovering a column shows both values.
+function LineChart({ points, color }: { points: { label: string; value: number }[]; color: string }) {
+  const max = Math.max(1, ...points.map((p) => p.value));
+  const W = 560, H = 220, pad = 34;
+  const xy = points.map((p, i) => [pad + (i * (W - pad * 2)) / Math.max(1, points.length - 1), H - 28 - (Math.max(0, p.value) / max) * (H - 56)] as const);
+  const line = xy.map((c) => c.join(',')).join(' ');
+  const area = `${pad},${H - 28} ${line} ${W - pad},${H - 28}`;
+  return (
+    <svg className="svg-chart" viewBox={`0 0 ${W} ${H}`} role="img">
+      {[0.25, 0.5, 0.75, 1].map((f) => (
+        <g key={f}>
+          <line x1={pad} x2={W - pad} y1={H - 28 - f * (H - 56)} y2={H - 28 - f * (H - 56)} stroke="#e9e5f5" strokeDasharray="4 4" />
+          <text x={pad - 4} y={H - 24 - f * (H - 56)} textAnchor="end" fontSize="10" fill="#94a3b8">{fmt(Math.round(max * f))}</text>
+        </g>
+      ))}
+      <polygon points={area} fill={color} opacity="0.12" />
+      <polyline points={line} fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+      {xy.map((c, i) => (
+        <g key={points[i].label}>
+          <circle cx={c[0]} cy={c[1]} r="4" fill={color}><title>{`${points[i].label}: ${fmt(points[i].value)}`}</title></circle>
+          <text x={c[0]} y={H - 8} textAnchor="middle" fontSize="10" fill="#94a3b8">{points[i].label}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function ColumnChart({ points, color }: { points: { label: string; value: number }[]; color: string }) {
+  const max = Math.max(1, ...points.map((p) => Math.abs(p.value)));
+  const W = 560, H = 220, pad = 34;
+  const slot = (W - pad * 2) / points.length;
+  return (
+    <svg className="svg-chart" viewBox={`0 0 ${W} ${H}`} role="img">
+      {[0.25, 0.5, 0.75, 1].map((f) => (
+        <g key={f}>
+          <line x1={pad} x2={W - pad} y1={H - 28 - f * (H - 56)} y2={H - 28 - f * (H - 56)} stroke="#e9e5f5" strokeDasharray="4 4" />
+          <text x={pad - 4} y={H - 24 - f * (H - 56)} textAnchor="end" fontSize="10" fill="#94a3b8">{fmt(Math.round(max * f))}</text>
+        </g>
+      ))}
+      {points.map((p, i) => {
+        const hgt = Math.max(2, (Math.abs(p.value) / max) * (H - 56));
+        const x = pad + i * slot + slot * 0.28;
+        return (
+          <g key={p.label}>
+            <rect x={x} y={H - 28 - hgt} width={slot * 0.44} height={hgt} rx="5" fill={p.value < 0 ? '#ef4444' : color}>
+              <title>{`${p.label}: ${fmt(p.value)}`}</title>
+            </rect>
+            <text x={pad + i * slot + slot / 2} y={H - 8} textAnchor="middle" fontSize="10" fill="#94a3b8">{p.label}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 function BarChart({
   points,
   revLabel,
@@ -8753,9 +9083,19 @@ function ApprovalsPage({ lang, onChanged }: { lang: Lang; onChanged: () => void 
   return (
     <>
       <div className="dash-head">
-        <h2>🔔 {t(lang, 'approvals')}</h2>
+        <h2>🔔 {t(lang, 'unapprovedTransactions')}</h2>
       </div>
       <p className="muted" style={{ fontSize: 15 }}>{t(lang, 'approvalsDesc')}</p>
+      <div className="list-toolbar">
+        <span></span>
+        <span className="toolbar-btns">
+          <select defaultValue="30"><option>10</option><option>30</option><option>50</option><option>100</option></select>
+          <button type="button" title="Print" onClick={() => { const w = window.open('', '_blank'); if (w) { w.document.write('<html><body><h2>' + t(lang, 'unapprovedTransactions') + '</h2>' + medicines.map((m, i) => '<p>' + (i + 1) + '. ' + m.name + '</p>').join('') + purchases.map((x, i) => '<p>' + (i + 1) + '. ' + (x.invoice_no || '') + ' ' + (x.supplier_name || '') + '</p>').join('') + '</body></html>'); w.document.close(); w.print(); } }}>🖨️</button>
+          <button type="button" title="PDF" onClick={() => window.print()}>📄</button>
+          <button type="button" title="Excel" onClick={() => { const csv = medicines.map((m) => m.name).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'unapproved.csv'; a.click(); }}>📊</button>
+          <button type="button" title="Copy" onClick={() => navigator.clipboard?.writeText(medicines.map((m) => m.name).join('\n'))}>📋</button>
+        </span>
+      </div>
       {error && <div className="error-box">{error}</div>}
       {msg && <div className="success-box">{msg}</div>}
       {!loaded && <p className="muted">{t(lang, 'loading')}</p>}
@@ -8905,11 +9245,13 @@ function SettingsPage({
   user,
   setLang,
   isMainAdmin,
+  section,
 }: {
   lang: Lang;
   user: User;
   setLang: (l: Lang) => void;
   isMainAdmin: boolean;
+  section?: string;
 }) {
   const isAdmin = user.role === 'admin';
   const [langMsg, setLangMsg] = useState('');
@@ -9213,18 +9555,6 @@ function SettingsPage({
     <>
       <h2>{t(lang, 'settings')}</h2>
 
-      <div className="panel" style={{ marginTop: 0 }}>
-        <h3>🌐 {t(lang, 'languageLabel')}</h3>
-        <div className="lang-switch">
-          {(Object.keys(LANG_NAMES) as Lang[]).map((l) => (
-            <button key={l} className={l === lang ? 'active' : ''} onClick={() => chooseLang(l)}>
-              {LANG_NAMES[l]}
-            </button>
-          ))}
-        </div>
-        {langError && <div className="error-box">{langError}</div>}
-        {langMsg && <div className="success-box">{langMsg}</div>}
-      </div>
 
       {isNativeApp() && (
         <div className="panel">
@@ -9256,6 +9586,7 @@ function SettingsPage({
         </div>
       )}
 
+      {(!section || section === 'password') && (
       <div className="panel">
         <h3>🔑 {t(lang, 'changePassword')}</h3>
         <form onSubmit={changePassword}>
@@ -9289,8 +9620,9 @@ function SettingsPage({
           </button>
         </form>
       </div>
+      )}
 
-      {isAdmin && branch && (
+      {(!section || section === 'branch') && isAdmin && branch && (
         <div className="panel">
           <h3>🏥 {t(lang, 'pharmacyInfo')}</h3>
           <form onSubmit={saveBranch}>
@@ -9328,7 +9660,7 @@ function SettingsPage({
         </div>
       )}
 
-      {isAdmin && isMainAdmin && (
+      {(!section || section === 'branch') && isAdmin && isMainAdmin && (
         <div className="panel">
           <h3>🏥 {t(lang, 'branches')}</h3>
           <p className="muted" style={{ fontSize: 14, marginTop: -6 }}>
@@ -9436,12 +9768,71 @@ function SettingsPage({
         </div>
       )}
 
-      {isAdmin && (
+      {(!section || section === 'users') && isAdmin && (
         <div className="panel">
           <h3>👥 {t(lang, 'users')}</h3>
           <p className="muted" style={{ fontSize: 14, marginTop: -6 }}>
             {t(lang, 'passwordResetNote')}
           </p>
+          <h3 style={{ marginTop: 20 }}>➕ {t(lang, 'addUser')}</h3>
+          <form onSubmit={addUser}>
+            <div className="form-grid">
+              <div className="field">
+                <label>{t(lang, 'fullName')} *</label>
+                <input value={nuName} onChange={(e) => setNuName(e.target.value)} required />
+              </div>
+              <div className="field">
+                <label>{t(lang, 'username')} *</label>
+                <input value={nuUsername} onChange={(e) => setNuUsername(e.target.value)} required />
+              </div>
+              <div className="field">
+                <label>{t(lang, 'password')} *</label>
+                <input
+                  type={showPw ? 'text' : 'password'}
+                  value={nuPassword}
+                  onChange={(e) => setNuPassword(e.target.value)}
+                  required
+                />
+                <label className="show-pw">
+                  <input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} />{' '}
+                  {t(lang, 'showPassword')}
+                </label>
+              </div>
+              <div className="field">
+                <label>{t(lang, 'role')}</label>
+                <select
+                  className="field-select"
+                  value={nuRole}
+                  onChange={(e) => setNuRole(e.target.value)}
+                >
+                  <option value="cashier">{t(lang, 'roleCashier')}</option>
+                  <option value="pharmacist">{t(lang, 'rolePharmacist')}</option>
+                  <option value="admin">{t(lang, 'roleAdmin')}</option>
+                </select>
+              </div>
+              {isMainAdmin && branches.length > 1 && (
+                <div className="field">
+                  <label>{t(lang, 'branchCol')}</label>
+                  <select
+                    className="field-select"
+                    value={nuBranch || (branch ? branch.id : '')}
+                    onChange={(e) => setNuBranch(e.target.value)}
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+            {usError && <div className="error-box">{usError}</div>}
+            {usMsg && <div className="success-box">{usMsg}</div>}
+            <button className="btn-save" type="submit">
+              {t(lang, 'addUser')}
+            </button>
+          </form>
           <div className="table-scroll rows-3" style={{ border: '1px solid #cbd5e1', borderRadius: 10 }}>
           <table>
             <thead>
@@ -9558,71 +9949,12 @@ function SettingsPage({
             </form>
           )}
 
-          <h3 style={{ marginTop: 20 }}>➕ {t(lang, 'addUser')}</h3>
-          <form onSubmit={addUser}>
-            <div className="form-grid">
-              <div className="field">
-                <label>{t(lang, 'fullName')} *</label>
-                <input value={nuName} onChange={(e) => setNuName(e.target.value)} required />
-              </div>
-              <div className="field">
-                <label>{t(lang, 'username')} *</label>
-                <input value={nuUsername} onChange={(e) => setNuUsername(e.target.value)} required />
-              </div>
-              <div className="field">
-                <label>{t(lang, 'password')} *</label>
-                <input
-                  type={showPw ? 'text' : 'password'}
-                  value={nuPassword}
-                  onChange={(e) => setNuPassword(e.target.value)}
-                  required
-                />
-                <label className="show-pw">
-                  <input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} />{' '}
-                  {t(lang, 'showPassword')}
-                </label>
-              </div>
-              <div className="field">
-                <label>{t(lang, 'role')}</label>
-                <select
-                  className="field-select"
-                  value={nuRole}
-                  onChange={(e) => setNuRole(e.target.value)}
-                >
-                  <option value="cashier">{t(lang, 'roleCashier')}</option>
-                  <option value="pharmacist">{t(lang, 'rolePharmacist')}</option>
-                  <option value="admin">{t(lang, 'roleAdmin')}</option>
-                </select>
-              </div>
-              {isMainAdmin && branches.length > 1 && (
-                <div className="field">
-                  <label>{t(lang, 'branchCol')}</label>
-                  <select
-                    className="field-select"
-                    value={nuBranch || (branch ? branch.id : '')}
-                    onChange={(e) => setNuBranch(e.target.value)}
-                  >
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </div>
-            {usError && <div className="error-box">{usError}</div>}
-            {usMsg && <div className="success-box">{usMsg}</div>}
-            <button className="btn-save" type="submit">
-              {t(lang, 'addUser')}
-            </button>
-          </form>
         </div>
       )}
 
-      {isAdmin && (
+      {(!section || section === 'audit') && isAdmin && (
         <div className="panel">
-          <h3>📜 {t(lang, 'auditLog')}</h3>
+          <h3>📜 {t(lang, 'auditSection')}</h3>
           <p className="muted" style={{ fontSize: 15 }}>
             {t(lang, 'auditLogDesc')}
           </p>

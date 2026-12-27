@@ -32,4 +32,14 @@ async function resetDayReview(db, branchId, date) {
   }
 }
 
-module.exports = { getMainBranchId, resetDayReview };
+// Representative search: only the Main Branch admin may look into
+// another branch; everyone else always searches their own branch.
+async function resolveSearchBranch(db, req) {
+  const wanted = req.query.branch_id ? String(req.query.branch_id) : null;
+  if (!wanted || wanted === req.user.branch_id) return req.user.branch_id;
+  if (req.user.role !== 'admin') return req.user.branch_id;
+  const mainId = await getMainBranchId(db);
+  return req.user.branch_id === mainId ? wanted : req.user.branch_id;
+}
+
+module.exports = { getMainBranchId, resetDayReview, resolveSearchBranch };
