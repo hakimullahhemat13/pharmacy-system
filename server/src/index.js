@@ -31,6 +31,7 @@ const backupRoutes = require('./routes/backup');
 const settingsRoutes = require('./routes/settings');
 const branchesRoutes = require('./routes/branches');
 const approvalsRoutes = require('./routes/approvals');
+const expensesRoutes = require('./routes/expenses');
 
 const app = express();
 // CORS is NOT open to every origin: only the local frontend, the phone
@@ -106,6 +107,7 @@ app.use('/api/branches', branchesRoutes);
 
 // Approvals: the Main Branch admin's review queue for child branches
 app.use('/api/approvals', approvalsRoutes);
+app.use('/api/expenses', expensesRoutes);
 
 const PORT = Number(process.env.PORT) || 5000;
 app.listen(PORT, () => {

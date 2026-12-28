@@ -361,7 +361,7 @@ interface PurchRow {
   net: number;
 }
 
-type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'customerVoucher' | 'addStock' | 'purchases' | 'purchaseReturn' | 'companyVoucher' | 'availableStock' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp' | 'rejected' | 'approved' | 'companyBills' | 'customerBills';
+type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'customerVoucher' | 'addStock' | 'purchases' | 'purchaseReturn' | 'companyVoucher' | 'availableStock' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp' | 'rejected' | 'approved' | 'companyBills' | 'customerBills' | 'expenses';
 
 const USER_KEY = 'pharmacy_user';
 const LANG_KEY = 'pharmacy_lang';
@@ -737,10 +737,10 @@ function CompanyBillsPage({ lang }: { lang: Lang }) {
         <div className="list-toolbar">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'searchBillsPh')} />
           <span className="toolbar-btns">
-            <button type="button" onClick={() => setRange('all')}>{t(lang, 'allBills')}</button>
-            <button type="button" onClick={() => setRange('today')}>{t(lang, 'todayBills')}</button>
-            <button type="button" onClick={() => setRange('month')}>{t(lang, 'monthBills')}</button>
-            <button type="button" onClick={() => setRange('year')}>{t(lang, 'yearBills')}</button>
+            <button type="button" className={range === 'all' ? 'btn-save' : ''} onClick={() => setRange('all')}>{t(lang, 'allBills')}</button>
+            <button type="button" className={range === 'today' ? 'btn-save' : ''} onClick={() => setRange('today')}>{t(lang, 'todayBills')}</button>
+            <button type="button" className={range === 'month' ? 'btn-save' : ''} onClick={() => setRange('month')}>{t(lang, 'monthBills')}</button>
+            <button type="button" className={range === 'year' ? 'btn-save' : ''} onClick={() => setRange('year')}>{t(lang, 'yearBills')}</button>
             <label>{t(lang, 'fromDate')} <input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label><label>{t(lang, 'toDate')} <input type="date" value={dayTo} onChange={(e) => setDayTo(e.target.value)} /></label>
           </span>
         </div>
@@ -778,10 +778,10 @@ function CustomerBillsPage({ lang }: { lang: Lang }) {
         <div className="list-toolbar">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'searchBillsPh')} />
           <span className="toolbar-btns">
-            <button type="button" onClick={() => setRange('all')}>{t(lang, 'allBills')}</button>
-            <button type="button" onClick={() => setRange('today')}>{t(lang, 'todayBills')}</button>
-            <button type="button" onClick={() => setRange('month')}>{t(lang, 'monthBills')}</button>
-            <button type="button" onClick={() => setRange('year')}>{t(lang, 'yearBills')}</button>
+            <button type="button" className={range === 'all' ? 'btn-save' : ''} onClick={() => setRange('all')}>{t(lang, 'allBills')}</button>
+            <button type="button" className={range === 'today' ? 'btn-save' : ''} onClick={() => setRange('today')}>{t(lang, 'todayBills')}</button>
+            <button type="button" className={range === 'month' ? 'btn-save' : ''} onClick={() => setRange('month')}>{t(lang, 'monthBills')}</button>
+            <button type="button" className={range === 'year' ? 'btn-save' : ''} onClick={() => setRange('year')}>{t(lang, 'yearBills')}</button>
             <label>{t(lang, 'fromDate')} <input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label><label>{t(lang, 'toDate')} <input type="date" value={dayTo} onChange={(e) => setDayTo(e.target.value)} /></label>
           </span>
         </div>
@@ -789,6 +789,51 @@ function CustomerBillsPage({ lang }: { lang: Lang }) {
           <thead><tr><th>#</th><th>{t(lang, 'customer')}</th><th>{t(lang, 'invoice')}</th><th>{t(lang, 'medicines')}</th><th>{t(lang, 'date')}</th><th>{t(lang, 'total')}</th></tr></thead>
           <tbody>{shown.map((r, i) => (<tr key={i}><td>{shown.length - i}</td><td><button type="button" className="link-btn" onClick={() => setQ(r.customer_name || '')}>{r.customer_name || t(lang, 'walkIn')}</button></td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.sale_date).slice(0, 10)}</td><td>{fmt(r.net_total)}</td></tr>))}</tbody>
           <tfoot><tr><td colSpan={5} style={{ textAlign: 'end', fontWeight: 700 }}>{t(lang, 'total')}</td><td style={{ fontWeight: 700 }}>{fmt(shown.reduce((a, r) => a + Number(r.net_total || 0), 0))}</td></tr></tfoot>
+        </table></div>
+      </div>
+    </>
+  );
+}
+
+function ExpensesPage({ lang }: { lang: Lang }) {
+  const [rows, setRows] = useState<{ id: string; title: string; category: string; amount: number; expense_date: string }[]>([]);
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const load = () => { api.get('/expenses').then((d) => setRows(d.expenses || [])).catch(() => {}); };
+  useEffect(load, []);
+  const [err, setErr] = useState('');
+  const [editId, setEditId] = useState('');
+  const [range, setRange] = useState<'all' | 'today' | 'month' | 'year'>('all');
+  const [yearSel, setYearSel] = useState(new Date().getFullYear());
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const shown = rows.filter((r) => { const d = String(r.expense_date).slice(0, 10); if (range === 'today') return d === todayStr; if (range === 'month') return d.slice(0, 7) === todayStr.slice(0, 7); if (range === 'year') return d.slice(0, 4) === String(yearSel); return true; });
+  const add = async () => {
+    try { if (editId) await api.put(`/expenses/${editId}`, { title, category, amount: Number(amount), expense_date: date }); else await api.post('/expenses', { title, category, amount: Number(amount), expense_date: date }); setErr(''); setEditId(''); setTitle(''); setCategory(''); setAmount(''); load(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Error'); }
+  };
+  return (
+    <>
+      <div className="dash-head"><h2>💸 {t(lang, 'expenses')}</h2></div>
+      <div className="panel">
+        <div className="form-grid">
+          <div className="field"><label>{t(lang, 'expenseTitle')}</label><input value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+          <div className="field"><label>{t(lang, 'category')}</label><input value={category} onChange={(e) => setCategory(e.target.value)} /></div>
+          <div className="field"><label>{t(lang, 'amount')}</label><input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+          <div className="field"><label>{t(lang, 'date')}</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        </div>
+        <button type="button" className="btn-save" onClick={add}>{t(lang, 'addExpense')}</button>
+        <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
+          <button type="button" style={{ padding: '4px 10px', fontSize: 12, borderRadius: 999 }} className={range === 'all' ? 'btn-save' : ''} onClick={() => setRange('all')}>{t(lang, 'allExpenses')}</button>
+          <button type="button" style={{ padding: '4px 10px', fontSize: 12, borderRadius: 999 }} className={range === 'today' ? 'btn-save' : ''} onClick={() => setRange('today')}>{t(lang, 'todayExpenses')}</button>
+          <button type="button" style={{ padding: '4px 10px', fontSize: 12, borderRadius: 999 }} className={range === 'month' ? 'btn-save' : ''} onClick={() => setRange('month')}>{t(lang, 'monthExpenses')}</button>
+          <button type="button" style={{ padding: '4px 10px', fontSize: 12, borderRadius: 999 }} className={range === 'year' ? 'btn-save' : ''} onClick={() => setRange('year')}>{t(lang, 'yearExpenses')}</button><select value={yearSel} onChange={(e) => { setYearSel(Number(e.target.value)); setRange('year'); }}>{[...new Set(rows.map((r) => Number(String(r.expense_date).slice(0, 4))))].sort((a, b) => b - a).map((y) => <option key={y} value={y}>{y}</option>)}</select>
+        </div>{err && <p className="error">{err}</p>}
+        <div className="table-scroll" style={{ marginTop: 14 }}><table>
+          <thead><tr><th>#</th><th>{t(lang, 'expenseTitle')}</th><th>{t(lang, 'category')}</th><th>{t(lang, 'date')}</th><th>{t(lang, 'amount')}</th><th></th></tr></thead>
+          <tbody>{shown.map((r, i) => (<tr key={r.id}><td>{shown.length - i}</td><td>{r.title}</td><td>{r.category || ''}</td><td>{String(r.expense_date).slice(0, 10)}</td><td>{fmt(r.amount)}</td><td><button type="button" className="btn-edit" onClick={() => { setEditId(r.id); setTitle(r.title); setCategory(r.category || ''); setAmount(String(r.amount)); setDate(String(r.expense_date).slice(0, 10)); }}>{'✏️'}</button> <button type="button" className="btn-danger" onClick={async () => { await api.del(`/expenses/${r.id}`); load(); }}>{'🗑️'}</button></td></tr>))}</tbody>
+          <tfoot><tr><td colSpan={4} style={{ textAlign: 'end', fontWeight: 700 }}>{t(lang, 'total')}</td><td style={{ fontWeight: 700 }}>{fmt(shown.reduce((a, r) => a + Number(r.amount || 0), 0))}</td><td></td></tr></tfoot>
         </table></div>
       </div>
     </>
@@ -976,10 +1021,10 @@ export default function App() {
   // every route, so hiding a menu item is never the only protection.
   const allowedPages: Page[] =
     user.role === 'cashier'
-      ? ['dashboard', 'sales', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills', 'customerBills']
+      ? ['dashboard', 'sales', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills', 'customerBills', 'expenses']
       : user.role === 'pharmacist'
-        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills', 'customerBills']
-        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp', 'rejected', 'approved', 'companyBills', 'customerBills'];
+        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills', 'customerBills', 'expenses']
+        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp', 'rejected', 'approved', 'companyBills', 'customerBills', 'expenses'];
   // Menu order: daily work first, then stock, buying, people, analysis,
   // and the system sections (backup, settings) last.
   const allMenu: { key: Page; label: string; icon: string }[] = [
@@ -997,6 +1042,7 @@ export default function App() {
     { key: 'availableStock', label: t(lang, 'availableStockReport'), icon: '📋' },
     { key: 'suppliers', label: t(lang, 'suppliers'), icon: '🚚' },
     { key: 'reports', label: t(lang, 'reports'), icon: '📊' },
+    { key: 'expenses', label: t(lang, 'expenses'), icon: '💸' },
     { key: 'whatsapp', label: t(lang, 'whatsapp'), icon: '📲' },
     { key: 'settings', label: t(lang, 'settings'), icon: '⚙️' },
   ];
@@ -1165,6 +1211,7 @@ export default function App() {
         {visiblePage === 'approved' && <RejectedPage lang={lang} approved />}
         {visiblePage === 'companyBills' && <CompanyBillsPage lang={lang} />}
         {visiblePage === 'customerBills' && <CustomerBillsPage lang={lang} />}
+        {visiblePage === 'expenses' && <ExpensesPage lang={lang} />}
         {visiblePage === 'approvals' && <ApprovalsPage lang={lang} onChanged={loadApprovalInfo} />}
         {visiblePage === 'medicines' && <Medicines lang={lang} prefillBarcode={prefillBarcode} onPrefillConsumed={() => setPrefillBarcode('')} />}
         {visiblePage === 'expiry' && <ExpiryPage lang={lang} />}
@@ -1182,7 +1229,7 @@ export default function App() {
         {visiblePage === 'availableStock' && <AvailableStockPage lang={lang} />}
         {visiblePage === 'backup' && <BackupPage lang={lang} isAdmin={user.role === 'admin'} onLogout={logout} />}
         {visiblePage === 'settings' && <SettingsPage lang={lang} user={user} setLang={setLang} isMainAdmin={approvalInfo?.isMainAdmin ?? false} section={setSection} />}
-        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'customerVoucher' && page !== 'companyVoucher' && page !== 'availableStock' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && page !== 'rejected' && page !== 'approved' && page !== 'companyBills' && page !== 'customerBills' && page !== 'whatsapp' && (
+        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'customerVoucher' && page !== 'companyVoucher' && page !== 'availableStock' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && page !== 'rejected' && page !== 'approved' && page !== 'companyBills' && page !== 'customerBills' && page !== 'expenses' && page !== 'whatsapp' && (
           <>
             <h2>{menu.find((m) => m.key === page)?.label}</h2>
             <div className="panel">
@@ -1639,7 +1686,7 @@ function Dashboard({
                       <>
                         {' '}
                         <button className="btn small action-edit-btn" onClick={() => onNavigate('medicines')}>
-                          {t(lang, 'edit')}
+                          {'✏️'}
                         </button>
                       </>
                     )}
@@ -1655,7 +1702,7 @@ function Dashboard({
                       <>
                         {' '}
                         <button className="btn small action-edit-btn" onClick={() => onNavigate('purchases')}>
-                          {t(lang, 'edit')}
+                          {'✏️'}
                         </button>
                       </>
                     )}
@@ -2807,7 +2854,7 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
                   <td>{String(r.created_at).slice(0, 10)}</td>
                   <td>
                     <button type="button" className="btn-secondary action-edit-btn" onClick={() => startEdit(r)}>
-                      ✏️ {t(lang, 'edit')}
+                      ✏️ {'✏️'}
                     </button>{' '}
                     {confirmDeleteId === r.medicine_id ? (
                       <button
@@ -2824,7 +2871,7 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
                         className="btn-secondary action-delete-btn"
                         onClick={() => setConfirmDeleteId(r.medicine_id)}
                       >
-                        🗑️ {t(lang, 'delete')}
+                        🗑️ {'🗑️'}
                       </button>
                     )}
                   </td>
@@ -5036,7 +5083,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                   <td>{String(s.created_at).slice(0, 10)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="btn small supplier-edit-btn" onClick={() => editFromList(s.id)}>
-                      {t(lang, 'edit')}
+                      {'✏️'}
                     </button>{' '}
                     <button className="btn small supplier-account-btn" onClick={() => openDetail(s.id)}>
                       {t(lang, 'supplierAccount')}
@@ -5054,7 +5101,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                           setDelArm(s.id);
                         }}
                       >
-                        {t(lang, 'delete')}
+                        {'🗑️'}
                       </button>
                     )}
                   </td>
@@ -6041,7 +6088,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                           {t(lang, 'purchaseDetails')}
                         </button>{' '}
                         <button className="btn small action-edit-btn" onClick={() => startEdit(p)}>
-                          {t(lang, 'edit')}
+                          {'✏️'}
                         </button>{' '}
                         {delArm === p.id ? (
                           <button className="btn small btn-danger action-delete-btn armed" onClick={() => doDelete(p.id)}>
@@ -6056,7 +6103,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
                               setDelArm(p.id);
                             }}
                           >
-                            {t(lang, 'delete')}
+                            {'🗑️'}
                           </button>
                         )}
                       </td>
@@ -8480,7 +8527,7 @@ function CustomersPage({ lang, role }: { lang: Lang; role: string }) {
                           onClick={() => removeCustomer(r.id)}
                           disabled={busy}
                         >
-                          {t(lang, 'delete')}
+                          {'🗑️'}
                         </button>
                         <button className="btn-secondary" onClick={() => setDeletingId('')}>
                           {t(lang, 'cancel')}
@@ -8489,10 +8536,10 @@ function CustomersPage({ lang, role }: { lang: Lang; role: string }) {
                     ) : canManage ? (
                       <span style={{ display: 'flex', gap: 6 }}>
                         <button className="btn-secondary action-edit-btn" onClick={() => startEdit(r)}>
-                          {t(lang, 'edit')}
+                          {'✏️'}
                         </button>
                         <button className="btn-remove action-delete-btn" onClick={() => setDeletingId(r.id)}>
-                          {t(lang, 'delete')}
+                          {'🗑️'}
                         </button>
                       </span>
                     ) : null}
@@ -9749,7 +9796,7 @@ function SettingsPage({
                   <td>
                     <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <button className="btn-secondary action-edit-btn" onClick={() => openBranchForm(b)}>
-                        {t(lang, 'edit')}
+                        {'✏️'}
                       </button>
                       {delBranchId === b.id ? (
                         <>
@@ -9757,7 +9804,7 @@ function SettingsPage({
                             {t(lang, 'confirmDeleteIt')}
                           </span>
                           <button className="btn-remove action-delete-btn armed" onClick={() => deleteBranch(b)}>
-                            {t(lang, 'delete')}
+                            {'🗑️'}
                           </button>
                           <button className="btn-secondary" onClick={() => setDelBranchId('')}>
                             {t(lang, 'cancel')}
@@ -9765,7 +9812,7 @@ function SettingsPage({
                         </>
                       ) : (
                         <button className="btn-remove action-delete-btn" onClick={() => setDelBranchId(b.id)}>
-                          {t(lang, 'delete')}
+                          {'🗑️'}
                         </button>
                       )}
                     </span>
@@ -9780,7 +9827,7 @@ function SettingsPage({
             <form onSubmit={saveBranchForm} style={{ marginTop: 16 }}>
               <h3 style={{ marginTop: 0 }}>
                 {editingBranch
-                  ? `${t(lang, 'edit')} — ${editingBranch.name}`
+                  ? `${'✏️'} — ${editingBranch.name}`
                   : `➕ ${t(lang, 'addBranch')}`}
               </h3>
               <div className="form-grid">
@@ -9939,7 +9986,7 @@ function SettingsPage({
                               {t(lang, 'confirmDeleteIt')}
                             </span>
                             <button className="btn-remove action-delete-btn armed" onClick={() => deleteUser(u)}>
-                              {t(lang, 'delete')}
+                              {'🗑️'}
                             </button>
                             <button className="btn-secondary" onClick={() => setDelUserId('')}>
                               {t(lang, 'cancel')}
@@ -9947,7 +9994,7 @@ function SettingsPage({
                           </>
                         ) : (
                           <button className="btn-remove action-delete-btn" onClick={() => setDelUserId(u.id)}>
-                            {t(lang, 'delete')}
+                            {'🗑️'}
                           </button>
                         )}
                       </span>
