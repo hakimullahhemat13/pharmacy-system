@@ -265,7 +265,7 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
         [medicineId, branchId]
       );
       const onHandCost = round2(Number(costRows[0]?.cost) || 0);
-      const floor = Math.max(price, onHandCost);
+      const floor = price;
       const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
       if (Number.isFinite(effectiveSale) && effectiveSale < floor) {
         await conn.rollback();
@@ -295,15 +295,15 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
             ? Math.round(((oldQty * oldPrice + qty * price) / (oldQty + qty)) * 100) / 100
             : price;
           await conn.query(
-            'UPDATE medicine_batches SET quantity_on_hand = quantity_on_hand + ?, purchase_price = ? WHERE id = ?',
-            [qty, blended, batchId]
+            'UPDATE medicine_batches SET quantity_on_hand = quantity_on_hand + ?, purchase_price = ?, sale_price = ? WHERE id = ?',
+            [qty, blended, effectiveSale, batchId]
           );
         }
       } else {
         batchId = uuidv4();
         await conn.query(
-          'INSERT INTO medicine_batches (id, branch_id, medicine_id, batch_no, expiry_date, purchase_price, quantity_on_hand) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          [batchId, branchId, medicineId, batchNo, it.expiry_date, price, approvalStatus === 'approved' ? qty : 0]
+          'INSERT INTO medicine_batches (id, branch_id, medicine_id, batch_no, expiry_date, purchase_price, quantity_on_hand, sale_price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [batchId, branchId, medicineId, batchNo, it.expiry_date, price, approvalStatus === 'approved' ? qty : 0, effectiveSale]
         );
       }
 
@@ -813,7 +813,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
           [medId, branchId]
         );
         const onHandCost = round2(Number(costRows[0]?.cost) || 0);
-        const floor = Math.max(price, onHandCost);
+        const floor = price;
         const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
         if (Number.isFinite(effectiveSale) && effectiveSale < floor) {
           throw badRequest(
@@ -942,14 +942,14 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
           ? round2((oldQty * oldPrice + qty * price) / (oldQty + qty))
           : price;
         await conn.query(
-          'UPDATE medicine_batches SET quantity_on_hand = quantity_on_hand + ?, purchase_price = ? WHERE id = ?',
-          [qty, blended, batchId]
+          'UPDATE medicine_batches SET quantity_on_hand = quantity_on_hand + ?, purchase_price = ?, sale_price = ? WHERE id = ?',
+          [qty, blended, effectiveSale, batchId]
         );
       } else {
         batchId = uuidv4();
         await conn.query(
-          'INSERT INTO medicine_batches (id, branch_id, medicine_id, batch_no, expiry_date, purchase_price, quantity_on_hand) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          [batchId, branchId, medicineId, batchNo, expiry, price, qty]
+          'INSERT INTO medicine_batches (id, branch_id, medicine_id, batch_no, expiry_date, purchase_price, quantity_on_hand, sale_price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [batchId, branchId, medicineId, batchNo, expiry, price, qty, effectiveSale]
         );
       }
       await ledger(medicineId, batchId, 'purchase', qty);
@@ -1004,7 +1004,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
         [medId, branchId]
       );
       const onHandCost = round2(Number(costRows[0]?.cost) || 0);
-      const floor = Math.max(price, onHandCost);
+      const floor = price;
       const effectiveSale = salePrice !== null ? salePrice : Number(med[0].sale_price);
       if (Number.isFinite(effectiveSale) && effectiveSale < floor) {
         throw badRequest(
@@ -1041,7 +1041,7 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
           const blended = oldQty + delta > 0
             ? round2((oldQty * oldPrice + delta * price) / (oldQty + delta))
             : price;
-          await conn.query('UPDATE medicine_batches SET quantity_on_hand = quantity_on_hand + ?, purchase_price = ? WHERE id = ?', [delta, blended, old.batch_id]);
+          await conn.query('UPDATE medicine_batches SET quantity_on_hand = quantity_on_hand + ?, purchase_price = ?, sale_price = ? WHERE id = ?', [delta, blended, effectiveSale, old.batch_id]);
           await ledger(medId, old.batch_id, 'purchase', delta);
         } else if (delta < 0) {
           await takeOut(old, -delta);

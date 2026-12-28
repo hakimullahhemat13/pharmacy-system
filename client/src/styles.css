@@ -1640,3 +1640,7 @@ table button { padding:5px 10px !important; font-size:12.5px !important; }
 /* Buttons even smaller (v149) */
 .btn, .btn-save, .btn-secondary, .btn-danger, button.btn { padding:4px 9px !important; font-size:12px !important; }
 table button { padding:3px 8px !important; font-size:11.5px !important; }
+/* Dashboard charts smaller (v167) */
+.monthly-charts .panel, .chart-panel { padding:12px 14px; }
+.monthly-charts svg, .chart-panel svg { height:150px !important; }
+.bar-chart { height:140px !important; }

@@ -403,13 +403,13 @@ router.get('/', authRequired, async (req, res) => {
     let rows;
     if (barcode) {
       [rows] = await pool.query(
-        `SELECT ${COLUMNS} FROM medicines WHERE branch_id = ? AND barcode = ? AND is_deleted = 0 LIMIT 1`,
+        `SELECT ${COLUMNS}, COALESCE((SELECT b.sale_price FROM medicine_batches b WHERE b.medicine_id = medicines.id AND b.branch_id = medicines.branch_id AND b.is_deleted = 0 AND b.quantity_on_hand > 0 AND b.sale_price IS NOT NULL ORDER BY b.expiry_date ASC, b.created_at ASC LIMIT 1), medicines.sale_price) AS batch_sale_price FROM medicines WHERE branch_id = ? AND barcode = ? AND is_deleted = 0 LIMIT 1`,
         [branchId, barcode]
       );
     } else if (q) {
       const like = `%${q}%`;
       [rows] = await pool.query(
-        `SELECT ${COLUMNS} FROM medicines WHERE branch_id = ? AND is_deleted = 0 AND (name LIKE ? OR generic_name LIKE ? OR barcode LIKE ?) ORDER BY created_at DESC, name`,
+        `SELECT ${COLUMNS}, COALESCE((SELECT b.sale_price FROM medicine_batches b WHERE b.medicine_id = medicines.id AND b.branch_id = medicines.branch_id AND b.is_deleted = 0 AND b.quantity_on_hand > 0 AND b.sale_price IS NOT NULL ORDER BY b.expiry_date ASC, b.created_at ASC LIMIT 1), medicines.sale_price) AS batch_sale_price FROM medicines WHERE branch_id = ? AND is_deleted = 0 AND (name LIKE ? OR generic_name LIKE ? OR barcode LIKE ?) ORDER BY created_at DESC, name`,
         [branchId, like, like, like]
       );
     } else {
@@ -418,6 +418,7 @@ router.get('/', authRequired, async (req, res) => {
         [branchId]
       );
     }
+    rows.forEach((r) => { if (r.batch_sale_price !== undefined && r.batch_sale_price !== null) r.sale_price = r.batch_sale_price; });
     return res.json({ status: 'ok', medicines: rows });
   } catch (err) {
     return res.status(500).json({ status: 'error', message: err.code || err.message });

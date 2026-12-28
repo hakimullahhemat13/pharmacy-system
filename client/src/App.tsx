@@ -361,7 +361,7 @@ interface PurchRow {
   net: number;
 }
 
-type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'customerVoucher' | 'addStock' | 'purchases' | 'purchaseReturn' | 'companyVoucher' | 'availableStock' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp' | 'rejected' | 'approved' | 'companyBills';
+type Page = 'dashboard' | 'medicines' | 'expiry' | 'sales' | 'salesReturn' | 'customerVoucher' | 'addStock' | 'purchases' | 'purchaseReturn' | 'companyVoucher' | 'availableStock' | 'suppliers' | 'reports' | 'customers' | 'backup' | 'settings' | 'approvals' | 'whatsapp' | 'rejected' | 'approved' | 'companyBills' | 'customerBills';
 
 const USER_KEY = 'pharmacy_user';
 const LANG_KEY = 'pharmacy_lang';
@@ -718,6 +718,7 @@ function CompanyBillsPage({ lang }: { lang: Lang }) {
   const [q, setQ] = useState('');
   const [range, setRange] = useState('all');
   const [day, setDay] = useState('');
+  const [dayTo, setDayTo] = useState('');
   useEffect(() => { api.get('/purchases').then((d) => setRows(d.purchases || [])).catch(() => {}); }, []);
   const today = new Date().toISOString().slice(0, 10);
   const shown = rows.filter((r) => {
@@ -725,7 +726,8 @@ function CompanyBillsPage({ lang }: { lang: Lang }) {
     if (range === 'today' && d !== today) return false;
     if (range === 'month' && d.slice(0, 7) !== today.slice(0, 7)) return false;
     if (range === 'year' && d.slice(0, 4) !== today.slice(0, 4)) return false;
-    if (day && d !== day) return false;
+    if (day && d < day) return false;
+    if (dayTo && d > dayTo) return false;
     return !q.trim() || `${r.invoice_no} ${r.supplier_name || ''} ${r.medicines_list || ''}`.toLowerCase().includes(q.trim().toLowerCase());
   });
   return (
@@ -739,13 +741,54 @@ function CompanyBillsPage({ lang }: { lang: Lang }) {
             <button type="button" onClick={() => setRange('today')}>{t(lang, 'todayBills')}</button>
             <button type="button" onClick={() => setRange('month')}>{t(lang, 'monthBills')}</button>
             <button type="button" onClick={() => setRange('year')}>{t(lang, 'yearBills')}</button>
-            <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+            <label>{t(lang, 'fromDate')} <input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label><label>{t(lang, 'toDate')} <input type="date" value={dayTo} onChange={(e) => setDayTo(e.target.value)} /></label>
           </span>
         </div>
         <div className="table-scroll"><table>
           <thead><tr><th>#</th><th>{t(lang, 'supplier')}</th><th>{t(lang, 'invoice')}</th><th>{t(lang, 'medicines')}</th><th>{t(lang, 'date')}</th><th>{t(lang, 'total')}</th></tr></thead>
           <tbody>{shown.map((r, i) => (<tr key={i}><td>{shown.length - i}</td><td><button type="button" className="link-btn" onClick={() => setQ(r.supplier_name || '')}>{r.supplier_name || ''}</button></td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.purchase_date).slice(0, 10)}</td><td>{fmt(r.total_amount)}</td></tr>))}</tbody>
           <tfoot><tr><td colSpan={5} style={{ textAlign: 'end', fontWeight: 700 }}>{t(lang, 'total')}</td><td style={{ fontWeight: 700 }}>{fmt(shown.reduce((a, r) => a + Number(r.total_amount || 0), 0))}</td></tr></tfoot>
+        </table></div>
+      </div>
+    </>
+  );
+}
+
+function CustomerBillsPage({ lang }: { lang: Lang }) {
+  const [rows, setRows] = useState<{ invoice_no: string; customer_name: string; sale_date: string; net_total: number; medicines_list: string; voided: number }[]>([]);
+  const [q, setQ] = useState('');
+  const [range, setRange] = useState('all');
+  const [day, setDay] = useState('');
+  const [dayTo, setDayTo] = useState('');
+  useEffect(() => { api.get('/sales').then((d) => setRows((d.sales || []).filter((r: { voided: number }) => r.voided !== 1))).catch(() => {}); }, []);
+  const today = new Date().toISOString().slice(0, 10);
+  const shown = rows.filter((r) => {
+    const d = String(r.sale_date).slice(0, 10);
+    if (range === 'today' && d !== today) return false;
+    if (range === 'month' && d.slice(0, 7) !== today.slice(0, 7)) return false;
+    if (range === 'year' && d.slice(0, 4) !== today.slice(0, 4)) return false;
+    if (day && d < day) return false;
+    if (dayTo && d > dayTo) return false;
+    return !q.trim() || `${r.invoice_no} ${r.customer_name || ''} ${r.medicines_list || ''}`.toLowerCase().includes(q.trim().toLowerCase());
+  });
+  return (
+    <>
+      <div className="dash-head"><h2>🧾 {t(lang, 'customerBills')}</h2></div>
+      <div className="panel">
+        <div className="list-toolbar">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'searchBillsPh')} />
+          <span className="toolbar-btns">
+            <button type="button" onClick={() => setRange('all')}>{t(lang, 'allBills')}</button>
+            <button type="button" onClick={() => setRange('today')}>{t(lang, 'todayBills')}</button>
+            <button type="button" onClick={() => setRange('month')}>{t(lang, 'monthBills')}</button>
+            <button type="button" onClick={() => setRange('year')}>{t(lang, 'yearBills')}</button>
+            <label>{t(lang, 'fromDate')} <input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label><label>{t(lang, 'toDate')} <input type="date" value={dayTo} onChange={(e) => setDayTo(e.target.value)} /></label>
+          </span>
+        </div>
+        <div className="table-scroll"><table>
+          <thead><tr><th>#</th><th>{t(lang, 'customer')}</th><th>{t(lang, 'invoice')}</th><th>{t(lang, 'medicines')}</th><th>{t(lang, 'date')}</th><th>{t(lang, 'total')}</th></tr></thead>
+          <tbody>{shown.map((r, i) => (<tr key={i}><td>{shown.length - i}</td><td><button type="button" className="link-btn" onClick={() => setQ(r.customer_name || '')}>{r.customer_name || t(lang, 'walkIn')}</button></td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.sale_date).slice(0, 10)}</td><td>{fmt(r.net_total)}</td></tr>))}</tbody>
+          <tfoot><tr><td colSpan={5} style={{ textAlign: 'end', fontWeight: 700 }}>{t(lang, 'total')}</td><td style={{ fontWeight: 700 }}>{fmt(shown.reduce((a, r) => a + Number(r.net_total || 0), 0))}</td></tr></tfoot>
         </table></div>
       </div>
     </>
@@ -824,6 +867,7 @@ export default function App() {
   const [custOpen, setCustOpen] = useState(false);
   const [purOpen, setPurOpen] = useState(false);
   const [setOpen, setSetOpen] = useState(false);
+  const [billsOpen, setBillsOpen] = useState(false);
   const [setSection, setSetSection] = useState('password');
   useEffect(() => {
     const hide = () => setTxOpen(false);
@@ -932,10 +976,10 @@ export default function App() {
   // every route, so hiding a menu item is never the only protection.
   const allowedPages: Page[] =
     user.role === 'cashier'
-      ? ['dashboard', 'sales', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills']
+      ? ['dashboard', 'sales', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills', 'customerBills']
       : user.role === 'pharmacist'
-        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills']
-        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp', 'rejected', 'approved', 'companyBills'];
+        ? ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'whatsapp', 'rejected', 'approved', 'companyBills', 'customerBills']
+        : ['dashboard', 'medicines', 'expiry', 'sales', 'salesReturn', 'customerVoucher', 'addStock', 'purchases', 'purchaseReturn', 'companyVoucher', 'availableStock', 'suppliers', 'reports', 'customers', 'settings', 'backup', 'approvals', 'whatsapp', 'rejected', 'approved', 'companyBills', 'customerBills'];
   // Menu order: daily work first, then stock, buying, people, analysis,
   // and the system sections (backup, settings) last.
   const allMenu: { key: Page; label: string; icon: string }[] = [
@@ -952,10 +996,8 @@ export default function App() {
     { key: 'companyVoucher', label: t(lang, 'companyVoucher'), icon: '🧾' },
     { key: 'availableStock', label: t(lang, 'availableStockReport'), icon: '📋' },
     { key: 'suppliers', label: t(lang, 'suppliers'), icon: '🚚' },
-    { key: 'companyBills', label: t(lang, 'companyBills'), icon: '🧾' },
     { key: 'reports', label: t(lang, 'reports'), icon: '📊' },
     { key: 'whatsapp', label: t(lang, 'whatsapp'), icon: '📲' },
-    { key: 'backup', label: t(lang, 'backup'), icon: '💾' },
     { key: 'settings', label: t(lang, 'settings'), icon: '⚙️' },
   ];
   // The Approvals section is the Main Branch admin's alone — the menu
@@ -1045,6 +1087,17 @@ export default function App() {
               <span className="nav-label">{m.label}</span>
             </button>
           ))}
+          <button className="nav" onClick={(e) => { e.stopPropagation(); setBillsOpen(!billsOpen); }}>
+            <span className="nav-icon">🧾</span>
+            <span className="nav-label">{t(lang, 'billsGroup')}</span>
+            <span className="nav-label">{billsOpen ? '⌄' : '›'}</span>
+          </button>
+          {billsOpen && (
+            <div className="submenu">
+              <button className="nav sub" onClick={() => { setPage('companyBills'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'companyBills')}</span></button>
+              <button className="nav sub" onClick={() => { setPage('customerBills'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'customerBills')}</span></button>
+            </div>
+          )}
           <button className="nav" onClick={(e) => { e.stopPropagation(); setSetOpen(!setOpen); }}>
             <span className="nav-icon">⚙️</span>
             <span className="nav-label">{t(lang, 'settings')}</span>
@@ -1056,6 +1109,7 @@ export default function App() {
               <button className="nav sub" onClick={() => { setSetSection('branch'); setPage('settings'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'branchDetails')}</span></button>
               <button className="nav sub" onClick={() => { setSetSection('users'); setPage('settings'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'usersSection')}</span></button>
               <button className="nav sub" onClick={() => { setSetSection('audit'); setPage('settings'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'auditSection')}</span></button>
+              <button className="nav sub" onClick={() => { setPage('backup'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'backup')}</span></button>
             </div>
           )}
           <div className="spacer" />
@@ -1071,7 +1125,7 @@ export default function App() {
       </aside>
       <main className="main">
         <header className="workspace-topbar">
-          <button type="button" className="notif-bell collapse-arrow" onClick={() => setCollapsed(!collapsed)} title="Menu" aria-label="Menu">☰</button>
+          <button type="button" className="notif-bell collapse-arrow" onClick={() => setCollapsed(!collapsed)} title="Menu" aria-label="Menu">{collapsed ? (lang === 'en' ? '›' : '‹') : '☰'}</button>
           <div className="workspace-context">
             <span className="workspace-context-mark" aria-hidden="true">ه</span>
             <div className="workspace-context-copy">
@@ -1110,6 +1164,7 @@ export default function App() {
         {visiblePage === 'rejected' && <RejectedPage lang={lang} />}
         {visiblePage === 'approved' && <RejectedPage lang={lang} approved />}
         {visiblePage === 'companyBills' && <CompanyBillsPage lang={lang} />}
+        {visiblePage === 'customerBills' && <CustomerBillsPage lang={lang} />}
         {visiblePage === 'approvals' && <ApprovalsPage lang={lang} onChanged={loadApprovalInfo} />}
         {visiblePage === 'medicines' && <Medicines lang={lang} prefillBarcode={prefillBarcode} onPrefillConsumed={() => setPrefillBarcode('')} />}
         {visiblePage === 'expiry' && <ExpiryPage lang={lang} />}
@@ -1127,7 +1182,7 @@ export default function App() {
         {visiblePage === 'availableStock' && <AvailableStockPage lang={lang} />}
         {visiblePage === 'backup' && <BackupPage lang={lang} isAdmin={user.role === 'admin'} onLogout={logout} />}
         {visiblePage === 'settings' && <SettingsPage lang={lang} user={user} setLang={setLang} isMainAdmin={approvalInfo?.isMainAdmin ?? false} section={setSection} />}
-        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'customerVoucher' && page !== 'companyVoucher' && page !== 'availableStock' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && page !== 'rejected' && page !== 'approved' && page !== 'companyBills' && page !== 'whatsapp' && (
+        {page !== 'dashboard' && page !== 'medicines' && page !== 'expiry' && page !== 'sales' && page !== 'salesReturn' && page !== 'addStock' && page !== 'purchases' && page !== 'purchaseReturn' && page !== 'suppliers' && page !== 'reports' && page !== 'customers' && page !== 'customerVoucher' && page !== 'companyVoucher' && page !== 'availableStock' && page !== 'backup' && page !== 'settings' && page !== 'approvals' && page !== 'rejected' && page !== 'approved' && page !== 'companyBills' && page !== 'customerBills' && page !== 'whatsapp' && (
           <>
             <h2>{menu.find((m) => m.key === page)?.label}</h2>
             <div className="panel">
@@ -6294,6 +6349,7 @@ interface DayCloseInfo {
 // vs documents), and the lock itself. Closing is two-step; reopening is
 // admin only (the server enforces it too).
 function DayClosePanel({ lang, date, role }: { lang: Lang; date: string; role: string }) {
+  const [open, setOpen] = useState(false);
   const [info, setInfo] = useState<DayCloseInfo | null>(null);
   const [loadError, setLoadError] = useState('');
   const [counted, setCounted] = useState('');
@@ -6390,7 +6446,7 @@ function DayClosePanel({ lang, date, role }: { lang: Lang; date: string; role: s
   return (
     <div className="panel">
       <div className="panel-head">
-        <h3 style={{ marginTop: 0 }}>🔒 {t(lang, 'dayClose')} — {date}</h3>
+        <button type="button" className="link-btn" onClick={() => setOpen(!open)}><h3 style={{ marginTop: 0 }}>🔒 {t(lang, 'dayClose')} — {date} {open ? '⌄' : '›'}</h3></button>
         {info &&
           (info.closed ? (
             <span className="badge warning">🔒 {t(lang, 'dayCloseClosed')}</span>
@@ -6398,6 +6454,7 @@ function DayClosePanel({ lang, date, role }: { lang: Lang; date: string; role: s
             <span className="badge ok">{t(lang, 'dayCloseOpen')}</span>
           ))}
       </div>
+      {open && (<>
       <p className="muted">{t(lang, 'dayCloseDesc')}</p>
       {loadError && <div className="error-box">{loadError}</div>}
       {message && <div className="success-box">{message}</div>}
@@ -6549,6 +6606,7 @@ function DayClosePanel({ lang, date, role }: { lang: Lang; date: string; role: s
           )}
         </>
       )}
+      </>)}
     </div>
   );
 }
