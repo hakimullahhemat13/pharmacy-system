@@ -461,6 +461,7 @@ const validPhone = (p: string) => p.trim() === '' || /^\d{10}$/.test(p.trim());
 
 function LangMenu({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { const h = () => setOpen(false); document.addEventListener('click', h); document.addEventListener('close-topbar', h); return () => { document.removeEventListener('click', h); document.removeEventListener('close-topbar', h); }; }, []);
   const choose = async (l: Lang) => {
     setOpen(false);
     try { await api.put('/settings/language', { language: l }); } catch { /* keep UI choice */ }
@@ -468,7 +469,7 @@ function LangMenu({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void })
   };
   return (
     <div className="lang-menu">
-      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'languageLabel')} aria-label={t(lang, 'languageLabel')}>🌐</button>
+      <button type="button" className="notif-bell" onClick={(e) => { e.stopPropagation(); const v = !open; document.dispatchEvent(new Event('close-topbar')); setOpen(v); }} title={t(lang, 'languageLabel')} aria-label={t(lang, 'languageLabel')}>🌐</button>
       {open && (
         <div className="lang-dropdown">
           {(Object.keys(LANG_NAMES) as Lang[]).map((l) => (
@@ -485,6 +486,7 @@ function LangMenu({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void })
 
 function GlobalSearch({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) => void }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { const h = () => setOpen(false); document.addEventListener('click', h); document.addEventListener('close-topbar', h); return () => { document.removeEventListener('click', h); document.removeEventListener('close-topbar', h); }; }, []);
   const [q, setQ] = useState('');
   const [results, setResults] = useState<{ label: string; page: Page }[]>([]);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
@@ -516,7 +518,7 @@ function GlobalSearch({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) 
   }, [open, q, branchId]);
   return (
     <div className="lang-menu">
-      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'search')} aria-label={t(lang, 'search')}>🔍</button>
+      <button type="button" className="notif-bell" onClick={(e) => { e.stopPropagation(); const v = !open; document.dispatchEvent(new Event('close-topbar')); setOpen(v); }} title={t(lang, 'search')} aria-label={t(lang, 'search')}>🔍</button>
       {open && (
         <div className="lang-dropdown global-search">
           <div className="gs-title">🗂️ {t(lang, 'representative')}</div>
@@ -542,6 +544,7 @@ function GlobalSearch({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) 
 
 function LowStockMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) => void }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { const h = () => setOpen(false); document.addEventListener('click', h); document.addEventListener('close-topbar', h); return () => { document.removeEventListener('click', h); document.removeEventListener('close-topbar', h); }; }, []);
   const [items, setItems] = useState<{ name: string; barcode: string; category: string; total_quantity: number }[]>([]);
   useEffect(() => {
     api.get('/stock').then((d) => {
@@ -552,7 +555,7 @@ function LowStockMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) 
   }, []);
   return (
     <div className="lang-menu">
-      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'finishingItems')} aria-label={t(lang, 'finishingItems')}>
+      <button type="button" className="notif-bell" onClick={(e) => { e.stopPropagation(); const v = !open; document.dispatchEvent(new Event('close-topbar')); setOpen(v); }} title={t(lang, 'finishingItems')} aria-label={t(lang, 'finishingItems')}>
         📦{items.length > 0 && <span className="notif-badge">{items.length}</span>}
       </button>
       {open && (
@@ -586,13 +589,14 @@ function LowStockMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) 
 
 function ExpiryMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) => void }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { const h = () => setOpen(false); document.addEventListener('click', h); document.addEventListener('close-topbar', h); return () => { document.removeEventListener('click', h); document.removeEventListener('close-topbar', h); }; }, []);
   const [items, setItems] = useState<{ medicine_name: string; barcode: string; expiry_date: string; days_remaining: number }[]>([]);
   useEffect(() => {
     api.get('/stock/expiring').then((d) => setItems(d.batches || [])).catch(() => {});
   }, []);
   return (
     <div className="lang-menu">
-      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'expiringItems')} aria-label={t(lang, 'expiringItems')}>
+      <button type="button" className="notif-bell" onClick={(e) => { e.stopPropagation(); const v = !open; document.dispatchEvent(new Event('close-topbar')); setOpen(v); }} title={t(lang, 'expiringItems')} aria-label={t(lang, 'expiringItems')}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M10 14l4 4M14 14l-4 4"/></svg>{items.length > 0 && <span className="notif-badge badge-orange">{items.length}</span>}
       </button>
       {open && (
@@ -626,6 +630,7 @@ function ExpiryMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) =>
 
 function ApprovalsMenu({ lang, count, onNavigate, variant }: { lang: Lang; count: number; onNavigate: (p: Page) => void; variant?: string }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { const h = () => setOpen(false); document.addEventListener('click', h); document.addEventListener('close-topbar', h); return () => { document.removeEventListener('click', h); document.removeEventListener('close-topbar', h); }; }, []);
   const [rows, setRows] = useState<{ title: string; sub: string; date: string }[]>([]);
   useEffect(() => {
     if (!open) return;
@@ -642,7 +647,7 @@ function ApprovalsMenu({ lang, count, onNavigate, variant }: { lang: Lang; count
   }, [open]);
   return (
     <div className="lang-menu">
-      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, variant === 'unapproved' ? 'unapprovedTransactions' : 'approvals')} aria-label={t(lang, variant === 'unapproved' ? 'unapprovedTransactions' : 'approvals')}>
+      <button type="button" className="notif-bell" onClick={(e) => { e.stopPropagation(); const v = !open; document.dispatchEvent(new Event('close-topbar')); setOpen(v); }} title={t(lang, variant === 'unapproved' ? 'unapprovedTransactions' : 'approvals')} aria-label={t(lang, variant === 'unapproved' ? 'unapprovedTransactions' : 'approvals')}>
         🔔{count > 0 && <span className="notif-badge badge-blue">{count}</span>}
       </button>
       {open && (
@@ -674,6 +679,7 @@ function ApprovalsMenu({ lang, count, onNavigate, variant }: { lang: Lang; count
 
 function RejectedMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) => void }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { const h = () => setOpen(false); document.addEventListener('click', h); document.addEventListener('close-topbar', h); return () => { document.removeEventListener('click', h); document.removeEventListener('close-topbar', h); }; }, []);
   const [rows, setRows] = useState<{ invoice_no: string; customer_name: string; sale_date: string }[]>([]);
   useEffect(() => {
     api.get('/sales').then((d) => {
@@ -683,7 +689,7 @@ function RejectedMenu({ lang, onNavigate }: { lang: Lang; onNavigate: (p: Page) 
   }, []);
   return (
     <div className="lang-menu">
-      <button type="button" className="notif-bell" onClick={() => setOpen(!open)} title={t(lang, 'rejectedTransactions')} aria-label={t(lang, 'rejectedTransactions')}>
+      <button type="button" className="notif-bell" onClick={(e) => { e.stopPropagation(); const v = !open; document.dispatchEvent(new Event('close-topbar')); setOpen(v); }} title={t(lang, 'rejectedTransactions')} aria-label={t(lang, 'rejectedTransactions')}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>{rows.length > 0 && <span className="notif-badge badge-blue">{rows.length}</span>}
       </button>
       {open && (
@@ -719,8 +725,9 @@ function CompanyBillsPage({ lang }: { lang: Lang }) {
   const [range, setRange] = useState('all');
   const [day, setDay] = useState('');
   const [dayTo, setDayTo] = useState('');
+  const [dialog, setDialog] = useState('');
   useEffect(() => { api.get('/purchases').then((d) => setRows(d.purchases || [])).catch(() => {}); }, []);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kabul' });
   const shown = rows.filter((r) => {
     const d = String(r.purchase_date).slice(0, 10);
     if (range === 'today' && d !== today) return false;
@@ -746,10 +753,22 @@ function CompanyBillsPage({ lang }: { lang: Lang }) {
         </div>
         <div className="table-scroll"><table>
           <thead><tr><th>#</th><th>{t(lang, 'supplier')}</th><th>{t(lang, 'invoice')}</th><th>{t(lang, 'medicines')}</th><th>{t(lang, 'date')}</th><th>{t(lang, 'total')}</th></tr></thead>
-          <tbody>{shown.map((r, i) => (<tr key={i}><td>{shown.length - i}</td><td><button type="button" className="link-btn" onClick={() => setQ(r.supplier_name || '')}>{r.supplier_name || ''}</button></td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.purchase_date).slice(0, 10)}</td><td>{fmt(r.total_amount)}</td></tr>))}</tbody>
+          <tbody>{shown.map((r, i) => (<tr key={i}><td>{shown.length - i}</td><td><button type="button" className="link-btn" onClick={() => setDialog(r.supplier_name || '')}>{r.supplier_name || ''}</button></td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.purchase_date).slice(0, 10)}</td><td>{fmt(r.total_amount)}</td></tr>))}</tbody>
           <tfoot><tr><td colSpan={5} style={{ textAlign: 'end', fontWeight: 700 }}>{t(lang, 'total')}</td><td style={{ fontWeight: 700 }}>{fmt(shown.reduce((a, r) => a + Number(r.total_amount || 0), 0))}</td></tr></tfoot>
         </table></div>
       </div>
+      {dialog && (
+        <div className="modal-overlay" onClick={() => setDialog('')}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h3>🧾 {dialog}</h3><span><button type="button" onClick={() => { const w = window.open('', '_blank'); if (w) { w.document.write('<html><head><title>' + dialog + '</title><style>table{border-collapse:collapse;width:100%;font-family:sans-serif}th,td{border:1px solid #999;padding:6px}th{background:#7c3aed;color:#fff}</style></head><body><h2>' + dialog + '</h2>' + (document.querySelector('.modal-box table')?.outerHTML || '') + '</body></html>'); w.document.close(); w.focus(); w.print(); } }}>🖨️ Print</button> <button type="button" onClick={() => setDialog('')}>✕</button></span></div>
+            <div className="table-scroll"><table>
+              <thead><tr><th>#</th><th>{t(lang, 'invoice')}</th><th>{t(lang, 'medicines')}</th><th>{t(lang, 'date')}</th><th>{t(lang, 'total')}</th></tr></thead>
+              <tbody>{shown.filter((r) => r.supplier_name === dialog).map((r, i, arr) => (<tr key={i}><td>{arr.length - i}</td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.purchase_date).slice(0, 10)}</td><td>{fmt(r.total_amount)}</td></tr>))}</tbody>
+              <tfoot><tr><td colSpan={4} style={{ textAlign: 'end', fontWeight: 700 }}>{t(lang, 'total')}</td><td style={{ fontWeight: 700 }}>{fmt(shown.filter((r) => r.supplier_name === dialog).reduce((a, r) => a + Number(r.total_amount || 0), 0))}</td></tr></tfoot>
+            </table></div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -760,8 +779,9 @@ function CustomerBillsPage({ lang }: { lang: Lang }) {
   const [range, setRange] = useState('all');
   const [day, setDay] = useState('');
   const [dayTo, setDayTo] = useState('');
+  const [dialog, setDialog] = useState('');
   useEffect(() => { api.get('/sales').then((d) => setRows((d.sales || []).filter((r: { voided: number }) => r.voided !== 1))).catch(() => {}); }, []);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kabul' });
   const shown = rows.filter((r) => {
     const d = String(r.sale_date).slice(0, 10);
     if (range === 'today' && d !== today) return false;
@@ -787,10 +807,22 @@ function CustomerBillsPage({ lang }: { lang: Lang }) {
         </div>
         <div className="table-scroll"><table>
           <thead><tr><th>#</th><th>{t(lang, 'customer')}</th><th>{t(lang, 'invoice')}</th><th>{t(lang, 'medicines')}</th><th>{t(lang, 'date')}</th><th>{t(lang, 'total')}</th></tr></thead>
-          <tbody>{shown.map((r, i) => (<tr key={i}><td>{shown.length - i}</td><td><button type="button" className="link-btn" onClick={() => setQ(r.customer_name || '')}>{r.customer_name || t(lang, 'walkIn')}</button></td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.sale_date).slice(0, 10)}</td><td>{fmt(r.net_total)}</td></tr>))}</tbody>
+          <tbody>{shown.map((r, i) => (<tr key={i}><td>{shown.length - i}</td><td><button type="button" className="link-btn" onClick={() => setDialog(r.customer_name || t(lang, 'walkIn'))}>{r.customer_name || t(lang, 'walkIn')}</button></td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.sale_date).slice(0, 10)}</td><td>{fmt(r.net_total)}</td></tr>))}</tbody>
           <tfoot><tr><td colSpan={5} style={{ textAlign: 'end', fontWeight: 700 }}>{t(lang, 'total')}</td><td style={{ fontWeight: 700 }}>{fmt(shown.reduce((a, r) => a + Number(r.net_total || 0), 0))}</td></tr></tfoot>
         </table></div>
       </div>
+      {dialog && (
+        <div className="modal-overlay" onClick={() => setDialog('')}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h3>🧾 {dialog}</h3><span><button type="button" onClick={() => { const w = window.open('', '_blank'); if (w) { w.document.write('<html><head><title>' + dialog + '</title><style>table{border-collapse:collapse;width:100%;font-family:sans-serif}th,td{border:1px solid #999;padding:6px}th{background:#7c3aed;color:#fff}</style></head><body><h2>' + dialog + '</h2>' + (document.querySelector('.modal-box table')?.outerHTML || '') + '</body></html>'); w.document.close(); w.focus(); w.print(); } }}>🖨️ Print</button> <button type="button" onClick={() => setDialog('')}>✕</button></span></div>
+            <div className="table-scroll"><table>
+              <thead><tr><th>#</th><th>{t(lang, 'invoice')}</th><th>{t(lang, 'medicines')}</th><th>{t(lang, 'date')}</th><th>{t(lang, 'total')}</th></tr></thead>
+              <tbody>{shown.filter((r) => (r.customer_name || t(lang, 'walkIn')) === dialog).map((r, i, arr) => (<tr key={i}><td>{arr.length - i}</td><td>{r.invoice_no}</td><td style={{ whiteSpace: 'normal' }}>{r.medicines_list || ''}</td><td>{String(r.sale_date).slice(0, 10)}</td><td>{fmt(r.net_total)}</td></tr>))}</tbody>
+              <tfoot><tr><td colSpan={4} style={{ textAlign: 'end', fontWeight: 700 }}>{t(lang, 'total')}</td><td style={{ fontWeight: 700 }}>{fmt(shown.filter((r) => (r.customer_name || t(lang, 'walkIn')) === dialog).reduce((a, r) => a + Number(r.net_total || 0), 0))}</td></tr></tfoot>
+            </table></div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -913,6 +945,8 @@ export default function App() {
   const [purOpen, setPurOpen] = useState(false);
   const [setOpen, setSetOpen] = useState(false);
   const [billsOpen, setBillsOpen] = useState(false);
+  const closeMenus = () => { setTxOpen(false); setSalesOpen(false); setCustOpen(false); setPurOpen(false); setSetOpen(false); setBillsOpen(false); };
+  useEffect(() => { const h = () => closeMenus(); document.addEventListener('click', h); return () => document.removeEventListener('click', h); }, []);
   const [setSection, setSetSection] = useState('password');
   useEffect(() => {
     const hide = () => setTxOpen(false);
@@ -1075,7 +1109,7 @@ export default function App() {
               <span className="nav-label">{m.label}</span>
             </button>
           ))}
-          <button className="nav" onClick={(e) => { e.stopPropagation(); setTxOpen(!txOpen); }}>
+          <button className="nav" onClick={(e) => { e.stopPropagation(); const v = !txOpen; closeMenus(); setTxOpen(v); }}>
             <span className="nav-icon">🕐</span>
             <span className="nav-label">{t(lang, 'transactionsManagement')}</span>
             <span className="nav-label">{txOpen ? '⌄' : '›'}</span>
@@ -1087,7 +1121,7 @@ export default function App() {
               <button className="nav sub" onClick={() => { setPage('rejected'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'rejectedTransactions')}</span></button>
             </div>
           )}
-          <button className="nav" onClick={(e) => { e.stopPropagation(); setSalesOpen(!salesOpen); }}>
+          <button className="nav" onClick={(e) => { e.stopPropagation(); const v = !salesOpen; closeMenus(); setSalesOpen(v); }}>
             <span className="nav-icon">🧾</span>
             <span className="nav-label">{t(lang, 'sales')}</span>
             <span className="nav-label">{salesOpen ? '⌄' : '›'}</span>
@@ -1098,7 +1132,7 @@ export default function App() {
               <button className="nav sub" onClick={() => { setPage('salesReturn'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'salesReturn')}</span></button>
             </div>
           )}
-          <button className="nav" onClick={(e) => { e.stopPropagation(); setCustOpen(!custOpen); }}>
+          <button className="nav" onClick={(e) => { e.stopPropagation(); const v = !custOpen; closeMenus(); setCustOpen(v); }}>
             <span className="nav-icon">👥</span>
             <span className="nav-label">{t(lang, 'customers')}</span>
             <span className="nav-label">{custOpen ? '⌄' : '›'}</span>
@@ -1109,7 +1143,7 @@ export default function App() {
               <button className="nav sub" onClick={() => { setPage('customerVoucher'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'customerVoucher')}</span></button>
             </div>
           )}
-          <button className="nav" onClick={(e) => { e.stopPropagation(); setPurOpen(!purOpen); }}>
+          <button className="nav" onClick={(e) => { e.stopPropagation(); const v = !purOpen; closeMenus(); setPurOpen(v); }}>
             <span className="nav-icon">📦</span>
             <span className="nav-label">{t(lang, 'purchasesGroup')}</span>
             <span className="nav-label">{purOpen ? '⌄' : '›'}</span>
@@ -1133,7 +1167,7 @@ export default function App() {
               <span className="nav-label">{m.label}</span>
             </button>
           ))}
-          <button className="nav" onClick={(e) => { e.stopPropagation(); setBillsOpen(!billsOpen); }}>
+          <button className="nav" onClick={(e) => { e.stopPropagation(); const v = !billsOpen; closeMenus(); setBillsOpen(v); }}>
             <span className="nav-icon">🧾</span>
             <span className="nav-label">{t(lang, 'billsGroup')}</span>
             <span className="nav-label">{billsOpen ? '⌄' : '›'}</span>
@@ -1144,7 +1178,7 @@ export default function App() {
               <button className="nav sub" onClick={() => { setPage('customerBills'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'customerBills')}</span></button>
             </div>
           )}
-          <button className="nav" onClick={(e) => { e.stopPropagation(); setSetOpen(!setOpen); }}>
+          <button className="nav" onClick={(e) => { e.stopPropagation(); const v = !setOpen; closeMenus(); setSetOpen(v); }}>
             <span className="nav-icon">⚙️</span>
             <span className="nav-label">{t(lang, 'settings')}</span>
             <span className="nav-label">{setOpen ? '⌄' : '›'}</span>

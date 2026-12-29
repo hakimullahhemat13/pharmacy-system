@@ -1645,3 +1645,9 @@ table button { padding:3px 8px !important; font-size:11.5px !important; }
 .monthly-charts svg, .chart-panel svg { height:150px !important; }
 .bar-chart { height:140px !important; }
 .btn-danger { font-size:11px !important; padding:2px 6px !important; }
+.modal-overlay{position:fixed;inset:0;background:rgba(20,10,40,.55);z-index:1200;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-box{background:var(--mc-surface,#fff);border-radius:16px;padding:18px;width:min(860px,95vw);max-height:85vh;overflow:auto}
+.toolbar-btns .btn-save{color:#fff !important}
+.modal-box table{border-collapse:collapse;width:100%}
+.modal-box th,.modal-box td{border:1px solid #d9d2f5 !important;padding:6px 8px}
+.modal-box tbody tr:nth-child(even){background:#f5f2ff}
