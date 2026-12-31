@@ -5254,6 +5254,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
           {detail.payments.length > 0 && (
             <>
               <h4>{t(lang, 'paymentsHistory')}</h4>
+              <div className="table-scroll" style={{ maxHeight: 220, overflowY: 'auto' }}>
               <table className="table">
                 <thead>
                   <tr>
@@ -5269,7 +5270,9 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot><tr><td><strong>{t(lang, 'total')}</strong></td><td><strong>{fmt(detail.payments.reduce((sum, x) => sum + Number(x.amount || 0), 0))}</strong></td></tr></tfoot>
               </table>
+              </div>
             </>
           )}
 
