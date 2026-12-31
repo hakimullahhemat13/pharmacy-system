@@ -1158,16 +1158,10 @@ export default function App() {
               <button className="nav sub" onClick={() => { setPage('suppliers'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'suppliers')}</span></button>
             </div>
           )}
-          <button className="nav" onClick={(e) => { e.stopPropagation(); const v = !medOpen; closeMenus(); setMedOpen(v); }}>
+          <button className={`nav${visiblePage === 'medicines' ? ' active' : ''}`} onClick={() => { setPage('medicines'); setMenuOpen(false); }}>
             <span className="nav-icon">💊</span>
             <span className="nav-label">{t(lang, 'medicines')}</span>
-            <span className="nav-label">{medOpen ? '⌄' : '›'}</span>
           </button>
-          {medOpen && (
-            <div className="submenu">
-              <button className="nav sub" onClick={() => { setPage('medicines'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'medicines')}</span></button>
-            </div>
-          )}
           {menu.slice(1).filter((m) => !['sales','salesReturn','customers','customerVoucher','purchases','purchaseReturn','settings','medicines','addStock','companyVoucher','suppliers'].includes(m.key)).map((m) => (
             <button
               key={m.key}
