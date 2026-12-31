@@ -105,13 +105,24 @@ async function summaryForRange(branchId, start, end, sellerId = null) {
     );
     writeoffTotal = round2(Number(wo[0].v));
   }
+  let expensesTotal = 0;
+  if (!sellerId) {
+    try {
+      const [ex] = await pool.query(
+        `SELECT COALESCE(SUM(amount), 0) AS v FROM expenses WHERE branch_id = ? AND expense_date >= DATE(?) AND expense_date < DATE(?)`,
+        [branchId, start, end]
+      );
+      expensesTotal = round2(Number(ex[0].v));
+    } catch (e) { expensesTotal = 0; }
+  }
   return {
     sales_count: Number(salesRows[0].sales_count),
     items_sold: Number(itemRows[0].items_sold) - ret.qty,
     revenue,
     discount_total: round2(Number(salesRows[0].discount_total) - ret.discount),
     cost_total: cost,
-    profit: round2(revenue - cost),
+    profit: round2(revenue - cost - expensesTotal),
+    expenses_total: expensesTotal,
     writeoff_total: writeoffTotal,
     returns_total: round2(ret.value),
     returned_items: ret.qty,
