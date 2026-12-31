@@ -1652,3 +1652,14 @@ table button { padding:3px 8px !important; font-size:11.5px !important; }
 .modal-box th,.modal-box td{border:1px solid #d9d2f5 !important;padding:6px 8px}
 .modal-box tbody tr:nth-child(even){background:#f5f2ff}
 .toolbar-btns .btn-save{background:#7c3aed !important;color:#fff !important;border-color:#7c3aed !important}
+
+/* Dark-mode text fixes (v240): numbers and labels were dark on dark cards */
+html[data-theme="dark"] .card-value { color: #e8f1f4 !important; }
+html[data-theme="dark"] .card-label { color: #a9c0c9 !important; }
+html[data-theme="dark"] .card-sub { color: #8fa3ad !important; }
+html[data-theme="dark"] .stat-value { color: #e8f1f4 !important; }
+html[data-theme="dark"] .detail-stat-value { color: #e8f1f4 !important; }
+html[data-theme="dark"] .panel table td { color: #d9e6ea; }
+html[data-theme="dark"] .main h2, html[data-theme="dark"] .panel h3 { color: #e8f1f4; }
+html[data-theme="dark"] .form-grid label { color: #b9d2d6; }
+html[data-theme="dark"] .muted { color: #93a7b1 !important; }
