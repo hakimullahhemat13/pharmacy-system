@@ -288,6 +288,7 @@ interface PurchaseDetailItem {
 }
 
 interface PurchaseDetail extends PurchaseRow {
+  due_amount?: number;
   notes?: string | null;
   supplier_phone?: string | null;
   supplier_address?: string | null;
@@ -943,9 +944,10 @@ export default function App() {
   const [salesOpen, setSalesOpen] = useState(false);
   const [custOpen, setCustOpen] = useState(false);
   const [purOpen, setPurOpen] = useState(false);
+  const [medOpen, setMedOpen] = useState(false);
   const [setOpen, setSetOpen] = useState(false);
   const [billsOpen, setBillsOpen] = useState(false);
-  const closeMenus = () => { setTxOpen(false); setSalesOpen(false); setCustOpen(false); setPurOpen(false); setSetOpen(false); setBillsOpen(false); };
+  const closeMenus = () => { setTxOpen(false); setSalesOpen(false); setCustOpen(false); setPurOpen(false); setMedOpen(false); setSetOpen(false); setBillsOpen(false); };
   useEffect(() => { const h = () => closeMenus(); document.addEventListener('click', h); return () => document.removeEventListener('click', h); }, []);
   const [setSection, setSetSection] = useState('password');
   useEffect(() => {
@@ -1152,9 +1154,21 @@ export default function App() {
             <div className="submenu">
               <button className="nav sub" onClick={() => { setPage('purchases'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'purchaseStock')}</span></button>
               <button className="nav sub" onClick={() => { setPage('purchaseReturn'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'purchaseReturn')}</span></button>
+              <button className="nav sub" onClick={() => { setPage('companyVoucher'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'companyVoucher')}</span></button>
+              <button className="nav sub" onClick={() => { setPage('suppliers'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'suppliers')}</span></button>
             </div>
           )}
-          {menu.slice(1).filter((m) => !['sales','salesReturn','customers','customerVoucher','purchases','purchaseReturn','settings'].includes(m.key)).map((m) => (
+          <button className="nav" onClick={(e) => { e.stopPropagation(); const v = !medOpen; closeMenus(); setMedOpen(v); }}>
+            <span className="nav-icon">💊</span>
+            <span className="nav-label">{t(lang, 'medicines')}</span>
+            <span className="nav-label">{medOpen ? '⌄' : '›'}</span>
+          </button>
+          {medOpen && (
+            <div className="submenu">
+              <button className="nav sub" onClick={() => { setPage('medicines'); setMenuOpen(false); }}><span className="nav-label">- {t(lang, 'medicines')}</span></button>
+            </div>
+          )}
+          {menu.slice(1).filter((m) => !['sales','salesReturn','customers','customerVoucher','purchases','purchaseReturn','settings','medicines','addStock','companyVoucher','suppliers'].includes(m.key)).map((m) => (
             <button
               key={m.key}
               className={`nav${visiblePage === m.key ? ' active' : ''}`}
@@ -2618,7 +2632,6 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
     if (!form.barcode.trim()) missing.push(t(lang, 'barcodeLabel'));
     if (!form.unit.trim()) missing.push(t(lang, 'unit'));
     if (!form.category.trim()) missing.push(t(lang, 'category'));
-    if (form.sale_price.trim() === '') missing.push(t(lang, 'salePrice'));
     if (form.min_stock.trim() === '') missing.push(t(lang, 'minStockLabel'));
     if (missing.length > 0) {
       setError(`${t(lang, 'fillRequired')}: ${missing.join(', ')}`);
@@ -2753,21 +2766,6 @@ function Medicines({ lang, prefillBarcode, onPrefillConsumed }: { lang: Lang; pr
                   <option key={c} value={c} />
                 ))}
               </datalist>
-            </div>
-            <div className="field">
-              <label>{t(lang, 'salePrice')} *</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.sale_price}
-                onChange={set('sale_price')}
-                style={
-                  form.sale_price !== '' && saleFloor > 0 && Number(form.sale_price) < saleFloor
-                    ? { borderColor: '#dc2626', backgroundColor: '#fef2f2' }
-                    : undefined
-                }
-              />
             </div>
             <div className="field">
               <label>{t(lang, 'minStockLabel')} *</label>
@@ -3033,7 +3031,11 @@ function SalesPage({ lang, role, onAddMedicine }: { lang: Lang; role: string; on
           (r.name.toLowerCase().includes(q) ||
             (r.generic_name || '').toLowerCase().includes(q) ||
             (r.barcode || '').toLowerCase().includes(q))
-      )
+      ).sort((a, b) => {
+        const base = (n: string) => n.replace(/\d+\s*(mg|ml|g|mcg).*/i, '').trim().toLowerCase();
+        const num = (n: string) => Number((n.match(/(\d+)\s*(mg|ml|g|mcg)/i) || [])[1] || 0);
+        return base(a.name).localeCompare(base(b.name)) || num(a.name) - num(b.name);
+      })
     : [];
   // A scanned code the system does not know: 8+ digits with no match.
   // (Cashiers cannot add medicines, so they only see "no results".)
@@ -4032,7 +4034,7 @@ function SalesReturnPage({ lang }: { lang: Lang }) {
         </div>
       </div>
       {detail && (
-        <div className="panel">
+        <div className="modal-overlay" onClick={() => setDetail(null)}><div className="modal-box" onClick={(e) => e.stopPropagation()}>
           <h3>
             {t(lang, 'salesReturn')}: {detail.invoice_no} · {detail.customer_name || t(lang, 'walkIn')}
           </h3>
@@ -4090,7 +4092,7 @@ function SalesReturnPage({ lang }: { lang: Lang }) {
           <button className="btn-save" style={{ marginTop: 12 }} onClick={submit} disabled={busy}>
             ↩️ {t(lang, 'salesReturn')}
           </button>
-        </div>
+        </div></div>
       )}
     </>
   );
@@ -4193,7 +4195,7 @@ function PurchaseReturnPage({ lang }: { lang: Lang }) {
         </div>
       </div>
       {detail && (
-        <div className="panel">
+        <div className="modal-overlay" onClick={() => setDetail(null)}><div className="modal-box" onClick={(e) => e.stopPropagation()}>
           <h3>
             {t(lang, 'purchaseReturn')}: {detail.invoice_no || '—'} · {detail.supplier_name || '—'}
           </h3>
@@ -4249,7 +4251,7 @@ function PurchaseReturnPage({ lang }: { lang: Lang }) {
           <button className="btn-save" style={{ marginTop: 12 }} onClick={submit} disabled={busy}>
             ↩️ {t(lang, 'returnToSupplier')}
           </button>
-        </div>
+        </div></div>
       )}
     </>
   );
@@ -4506,9 +4508,9 @@ function CustomerVoucherPage({ lang }: { lang: Lang }) {
         </div>
       </div>
       {selected && (
-        <div className="panel">
+        <div className="modal-overlay" onClick={() => setSelected(null)}><div className="modal-box" onClick={(e) => e.stopPropagation()}>
           <h3>
-            {t(lang, 'customerVoucher')}: {selected.name}
+            {t(lang, 'customerVoucher')}: {selected.name} · {t(lang, 'due')}: {fmt(sales.reduce((sum, x) => sum + Number(x.due_amount || 0), 0))} {t(lang, 'currency')}
           </h3>
           <div className="table-scroll">
             <table className="excel-table">
@@ -4551,6 +4553,7 @@ function CustomerVoucherPage({ lang }: { lang: Lang }) {
                   );
                 })}
               </tbody>
+              <tfoot><tr><td colSpan={3}><strong>{t(lang, 'total')}</strong></td><td><strong>{fmt(sales.reduce((sum, x) => sum + Number(x.net_total || 0), 0))}</strong></td><td><strong>{fmt(sales.reduce((sum, x) => sum + Number(x.paid_total || 0), 0))}</strong></td><td><strong>{fmt(sales.reduce((sum, x) => sum + Number(x.due_amount || 0), 0))}</strong></td><td></td></tr></tfoot>
             </table>
           </div>
           {paySaleId && (
@@ -4570,7 +4573,7 @@ function CustomerVoucherPage({ lang }: { lang: Lang }) {
               </button>
             </div>
           )}
-        </div>
+        </div></div>
       )}
     </>
   );
@@ -4664,7 +4667,7 @@ function CompanyVoucherPage({ lang }: { lang: Lang }) {
         </div>
       </div>
       {detail && (
-        <div className="panel">
+        <div className="modal-overlay" onClick={() => setDetail(null)}><div className="modal-box" onClick={(e) => e.stopPropagation()}>
           <h3>
             {t(lang, 'companyVoucher')}: {detail.name} · {t(lang, 'due')}: {fmt(Number(detail.due_total))} {t(lang, 'currency')}
           </h3>
@@ -4705,10 +4708,11 @@ function CompanyVoucherPage({ lang }: { lang: Lang }) {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot><tr><td></td><td><strong>{t(lang, 'total')}</strong></td><td><strong>{fmt(detail.payments.reduce((sum, p) => sum + Number(p.amount), 0))}</strong></td></tr></tfoot>
               </table>
             </>
           )}
-        </div>
+        </div></div>
       )}
     </>
   );
@@ -4916,11 +4920,11 @@ function SuppliersPage({ lang }: { lang: Lang }) {
     }
   };
 
-  const openBill = async (id: string) => {
+  const openBill = async (id: string, due?: number) => {
     setBillError('');
     try {
       const data = await api.get(`/purchases/${id}`);
-      setBillDetail(data.purchase as PurchaseDetail);
+      setBillDetail({ ...(data.purchase as PurchaseDetail), due_amount: due } as PurchaseDetail);
     } catch (err) {
       setBillError(err instanceof Error ? err.message : 'Error');
     }
@@ -5305,7 +5309,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                 }
                 const dueP = Math.max(0, Math.round((netP - allocatedPaid) * 100) / 100);
                 return (
-                  <tr key={p.id} onClick={() => openBill(p.id)} style={{ cursor: 'pointer' }}>
+                  <tr key={p.id} onClick={() => openBill(p.id, dueP)} style={{ cursor: 'pointer' }}>
                     <td>
                       {p.invoice_no || '—'}{' '}
                       {Number(p.returned_total || 0) > 0 && (
@@ -5329,7 +5333,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                         className="btn small action-account-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          openBill(p.id);
+                          openBill(p.id, dueP);
                         }}
                       >
                         {t(lang, 'purchaseDetails')}
@@ -5350,7 +5354,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
           </div>
           {billError && <div className="error-box">{billError}</div>}
           {billDetail && (
-            <div className="panel" style={{ marginTop: 14 }}>
+            <div className="modal-overlay" onClick={() => setBillDetail(null)}><div className="modal-box" onClick={(e) => e.stopPropagation()}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h3 style={{ margin: 0 }}>
                   {t(lang, 'purchaseDetails')}: {billDetail.invoice_no || '—'} ·{' '}
@@ -5394,14 +5398,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                 <div className="detail-stat">
                   <span className="detail-stat-label">{t(lang, 'due')}</span>
                   <span className="detail-stat-value">
-                    {fmt(
-                      Math.max(
-                        0,
-                        Number(billDetail.total_amount) -
-                          Number(billDetail.returned_total || 0) -
-                          Number(billDetail.paid_amount)
-                      )
-                    )}{' '}
+                    {fmt(Number(billDetail.due_amount || 0))}{' '}
                     {t(lang, 'currency')}
                   </span>
                 </div>
@@ -5451,7 +5448,7 @@ function SuppliersPage({ lang }: { lang: Lang }) {
                   </tbody>
                 </table>
               </div>
-            </div>
+            </div></div>
           )}
         </div>
       )}
@@ -6151,7 +6148,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
       </div>
 
       {detail && (
-        <div className="panel">
+        <div className="modal-overlay" onClick={() => setDetail(null)}><div className="modal-box" onClick={(e) => e.stopPropagation()}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0 }}>
               {t(lang, 'purchaseDetails')}: {detail.invoice_no || '—'} · {detail.supplier_name || '—'}{' '}
@@ -6225,7 +6222,7 @@ function PurchasesPage({ lang }: { lang: Lang }) {
           </table>
           {retError && <div className="error-box">{retError}</div>}
           {retMsg && <div className="success-box">{retMsg}</div>}
-        </div>
+        </div></div>
       )}
     </>
   );
@@ -7461,32 +7458,6 @@ function ReportsPage({
 
       {tab === 'daily' && !viewingOther && <DayClosePanel lang={lang} date={date} role={role} />}
       {tab === 'daily' && viewingOther && <p className="muted">{t(lang, 'dayCloseOwnBranchOnly')}</p>}
-
-      {tab === 'daily' && (
-        <div className="panel">
-          <h3 style={{ marginTop: 0 }}>📲 {t(lang, 'whatsappTitle')}</h3>
-          <p className="muted">{t(lang, 'whatsappDesc')}</p>
-          {waNumbers.length === 0 ? (
-            <p className="note-text">{t(lang, 'whatsappNoNumber')}</p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {waNumbers.map((n) => (
-                <div key={n} className="wa-row">
-                  <span className="wa-number">{n}</span>
-                  <button className="btn-primary wa-send" onClick={() => sendWhatsApp(n)} disabled={waSending}>
-                    {t(lang, 'whatsappSend')}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {waMessage && (
-            <p className="note-text" style={{ marginTop: 8 }}>
-              {waMessage}
-            </p>
-          )}
-        </div>
-      )}
 
       {tab === 'daily' && summary && (
         <div className="panel">

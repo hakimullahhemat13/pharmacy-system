@@ -42,13 +42,12 @@ router.post('/', authRequired, requireRole('admin', 'pharmacist'), async (req, r
   if (!barcode) missing.push('barcode');
   if (!unit) missing.push('unit');
   if (!category) missing.push('category');
-  if (body.sale_price === undefined || body.sale_price === null || body.sale_price === '') missing.push('sale_price');
   if (body.min_stock === undefined || body.min_stock === null || body.min_stock === '') missing.push('min_stock');
   if (missing.length > 0) {
     return res.status(400).json({ status: 'error', message: `These fields are required: ${missing.join(', ')}` });
   }
 
-  const salePrice = Number(body.sale_price);
+  const salePrice = Number(body.sale_price || 0);
   if (!Number.isFinite(salePrice) || salePrice < 0) {
     return res.status(400).json({ status: 'error', message: 'Sale price must be a number, 0 or more' });
   }
@@ -254,12 +253,11 @@ router.put('/:id', authRequired, requireRole('admin', 'pharmacist'), async (req,
   if (!barcode) missing.push('barcode');
   if (!unit) missing.push('unit');
   if (!category) missing.push('category');
-  if (body.sale_price === undefined || body.sale_price === null || body.sale_price === '') missing.push('sale_price');
   if (body.min_stock === undefined || body.min_stock === null || body.min_stock === '') missing.push('min_stock');
   if (missing.length > 0) {
     return res.status(400).json({ status: 'error', message: `These fields are required: ${missing.join(', ')}` });
   }
-  const salePrice = Number(body.sale_price);
+  const salePrice = Number(body.sale_price || 0);
   if (!Number.isFinite(salePrice) || salePrice < 0) {
     return res.status(400).json({ status: 'error', message: 'Sale price must be a number, 0 or more' });
   }
